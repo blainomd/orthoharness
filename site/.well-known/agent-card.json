@@ -1,0 +1,67 @@
+{
+ "protocolVersion": "0.3.0",
+ "name": "OrthoHarness",
+ "description": "For orthopaedic surgeons, researchers and device or AI teams: check an AI answer against the published orthopaedic evidence. A topic is counted across the JBJS journals by level of evidence; an AI answer's DOIs, PMIDs and quotes are checked against PubMed by fixed rules, in the browser, with no AI judge and nothing stored. The check runs at orthoharness.com/check and also at decisionindex.com/ortho (draft until surgeons approve the key). This name and tool are available to acquire or license (non-exclusive) for orthopaedic device and AI makers.",
+ "url": "https://estate-a2a-evp2i5s5hq-uc.a.run.app/orthoharness.com/a2a",
+ "preferredTransport": "JSONRPC",
+ "version": "1.0.0",
+ "provider": {
+  "organization": "SolvingHealth",
+  "url": "https://orthoharness.com"
+ },
+ "documentationUrl": "https://orthoharness.com/llms.txt",
+ "capabilities": {
+  "streaming": false,
+  "pushNotifications": false,
+  "stateTransitionHistory": false
+ },
+ "defaultInputModes": [
+  "text/plain"
+ ],
+ "defaultOutputModes": [
+  "text/plain",
+  "application/json"
+ ],
+ "skills": [
+  {
+   "id": "check",
+   "name": "Check",
+   "description": "Check an orthopaedic AI answer, or a topic, against the published evidence (JBJS by level of evidence; citations and quotes against PubMed; runs in the browser; nothing stored)",
+   "tags": [
+    "orthoharness.com",
+    "orthopaedic-surgeon",
+    "researcher",
+    "device-maker",
+    "ai-developer"
+   ],
+   "examples": [],
+   "inputModes": [
+    "text/plain"
+   ],
+   "outputModes": [
+    "text/plain",
+    "application/json"
+   ]
+  },
+  {
+   "id": "license",
+   "name": "License",
+   "description": "Acquire or license the OrthoHarness name and tool, non-exclusive (for orthopaedic device and AI makers)",
+   "tags": [
+    "orthoharness.com",
+    "orthopaedic-surgeon",
+    "researcher",
+    "device-maker",
+    "ai-developer"
+   ],
+   "examples": [],
+   "inputModes": [
+    "text/plain"
+   ],
+   "outputModes": [
+    "text/plain",
+    "application/json"
+   ]
+  }
+ ]
+}
