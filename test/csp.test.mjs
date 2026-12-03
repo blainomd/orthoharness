@@ -114,3 +114,9 @@ test('the home offers checks already run: three topic links to /check?q=, before
   for (const l of links) assert.match(l, /^\/check\?q=[a-z0-9+\-]+$/, 'a plain topic, nothing else in the link');
   assert.ok(home.indexOf('/check?q=') < home.indexOf('data-step="partner"'), 'the job comes before the offer');
 });
+
+test('the check\'s end page hands a surgeon\'s patients to harnesshealth.ai/provider#hand (2026-12-02)', () => {
+  const check = readFileSync(new URL('../site/check.html', import.meta.url), 'utf8');
+  assert.match(check, /<a id="to-gate" href="https:\/\/harnesshealth\.ai\/provider#hand">/);
+  assert.match(readFileSync(new URL('../site/llms.txt', import.meta.url), 'utf8'), /harnesshealth\.ai\/provider#hand/);
+});
