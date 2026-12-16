@@ -117,6 +117,6 @@ test('the home offers checks already run: three topic links to /check?q=, before
 
 test('the check\'s end page hands a surgeon\'s patients to harnesshealth.ai/provider#hand (2026-12-02)', () => {
   const check = readFileSync(new URL('../site/check.html', import.meta.url), 'utf8');
-  assert.match(check, /<a id="to-gate" href="https:\/\/harnesshealth\.ai\/provider#hand">/);
+  assert.match(check, /<a id="to-gate" data-step="next" data-handoff="harnesshealth_ai" href="https:\/\/harnesshealth\.ai\/provider#hand">/); // tagged as a counted hand-off 2026-12-15 (test/handoff.test.mjs)
   assert.match(readFileSync(new URL('../site/llms.txt', import.meta.url), 'utf8'), /harnesshealth\.ai\/provider#hand/);
 });

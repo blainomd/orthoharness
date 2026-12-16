@@ -87,7 +87,7 @@ input[type=text],textarea,select{width:100%;padding:14px 16px;background:var(--c
 textarea{min-height:120px;resize:vertical}
 input:focus,textarea:focus,select:focus,.btn:focus{outline:2px solid var(--mint2);outline-offset:2px}
 .row2{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:14px}
-@media (max-width:640px){.row2{grid-template-columns:1fr}}
+@media (max-width:640px){.row2{grid-template-columns:minmax(0,3fr) minmax(0,2fr);align-items:end}section.job{padding-top:20px}section.job h1{font-size:34px;margin-bottom:12px}section.job p.lead{font-size:16px;line-height:1.5;margin-bottom:14px}section.job form{gap:10px}section.job textarea{min-height:84px}section.job input[type=text],section.job textarea,section.job select{padding:10px 12px}}
 button.btn{cursor:pointer}
 .note{font-size:14px;color:var(--dim);margin:0}
 #out{margin-top:36px}
@@ -124,10 +124,9 @@ h3{font:400 24px/1.25 var(--serif);margin:28px 0 6px}
 </head>
 <body>
 <header class="top"><div class="w"><a class="brand" href="/">orthoharness</a><nav class="nav" aria-label="Sections"><a href="/check">Check a topic</a><a href="https://github.com/blainomd/orthoharness#readme">Run it</a><a href="https://github.com/blainomd/orthoharness">GitHub</a></nav></div></header>
-<section><div class="w">
-  <p class="k">Check a topic</p>
+<section class="job"><div class="w">
   <h1>What has JBJS <em>actually</em> published on it?</h1>
-  <p class="lead">Type a question. See every matching article across the JBJS journals by level of evidence, newest first, and where the evidence runs out. Paste what an AI told you, and each citation it gives is checked against the same record.</p>
+  <p class="lead">Type a question and see the matching JBJS articles by level of evidence. Paste an AI answer and each citation is checked against PubMed.</p>
   <form id="f">
     <div><label for="topic">Topic</label><input type="text" id="topic" name="topic" required maxlength="300" placeholder="e.g. platelet-rich plasma knee osteoarthritis" value="platelet-rich plasma knee osteoarthritis"></div>
     <div class="row2">
@@ -135,7 +134,7 @@ h3{font:400 24px/1.25 var(--serif);margin:28px 0 6px}
       <div><label for="since">Published since</label><input type="text" id="since" name="since" inputmode="numeric" maxlength="4" placeholder="any year"></div>
     </div>
     <div><label for="answer">An AI answer to check (optional)</label><textarea id="answer" name="answer" placeholder="Paste the answer, with its citations. DOIs and PMIDs are checked; an author-year mention with neither is listed, never passed."></textarea></div>
-    <p class="note">Never type patient information. The question goes from your browser straight to PubMed; nothing is stored, and nothing passes through this site.</p>
+    <p class="note">Never type patient information. Your question goes from your browser straight to PubMed; nothing is stored.</p>
     <div class="btns"><button class="btn p" id="go" type="submit">Check</button></div>
   </form>
   <div id="out" aria-live="polite"></div>
@@ -143,8 +142,8 @@ h3{font:400 24px/1.25 var(--serif);margin:28px 0 6px}
     <h2>Done.</h2>
     <p>You now have the matching JBJS articles by level of evidence, and, if you pasted an answer, every citation and quote checked against PubMed. Print it or save it as a PDF to keep or bring to a journal club; nothing was stored here.</p>
     <div class="btns"><button type="button" class="btn p" id="print">Print or save as PDF</button><button type="button" class="btn" id="share">Copy a link to this topic</button></div>
-    <p class="opt">Optional next step: the same check sits beside the other DecisionIndex tests at <a data-step="next" href="https://decisionindex.com/ortho">decisionindex.com/ortho</a>.</p>
-    <p class="opt">For your patients: <a id="to-gate" href="https://harnesshealth.ai/provider#hand">hand them Harness Health's check</a>, where a person checks an AI summary of their own note against the original, by fixed rules, with nothing sent.</p>
+    <p class="opt">Optional next step: the same check sits beside the other DecisionIndex tests at <a data-step="next" data-handoff="decisionindex_com" href="https://decisionindex.com/ortho">decisionindex.com/ortho</a>.</p>
+    <p class="opt">For your patients: <a id="to-gate" data-step="next" data-handoff="harnesshealth_ai" href="https://harnesshealth.ai/provider#hand">hand them Harness Health's check</a>, where a person checks an AI summary of their own note against the original, by fixed rules, with nothing sent.</p>
   </div>
 </div></section>
 <section class="low"><div class="w">
