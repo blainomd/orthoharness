@@ -44,6 +44,10 @@ real but outside this search, not in PubMed, retracted), lists author-year menti
 strong evidence the answer did not cite. It reads PubMed's public index, titles and links only, and never summarizes.
 `--scope ortho` widens to 22 orthopaedic journals, `--scope all` to all of PubMed.
 
+`node bin/orthoharness.mjs check ai.txt` checks an answer on its own, no topic needed: every DOI and PMID, the title the
+answer gives for it (a real number under another paper's title is flagged), and every quote. Numbered citations are
+followed to the reference list.
+
 ## Ask a model, gated
 
 `ask` runs the whole loop on one question and keeps only what a fixed rule can check:

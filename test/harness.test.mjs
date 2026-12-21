@@ -172,8 +172,8 @@ function pubmedStub({ count = 3, designCounts = {}, recs = {} } = {}) {
     const url = new URL(u); const p = Object.fromEntries(url.searchParams);
     const json = (b) => ({ ok: true, status: 200, json: async () => b });
     if (url.pathname.endsWith('esearch.fcgi')) {
-      const doi = /"([^"]+)"\[doi\]/.exec(p.term)?.[1];
-      if (doi) { const hit = Object.values(recs).find((r) => r.articleids?.some((a) => a.idtype === 'doi' && a.value === doi)); return json({ esearchresult: { count: hit ? 1 : 0, idlist: hit ? [hit.uid] : [] } }); }
+      const dois = [...p.term.matchAll(/"([^"]+)"\[doi\]/g)].map((m) => m[1]);
+      if (dois.length) { const hits = Object.values(recs).filter((r) => r.articleids?.some((a) => a.idtype === 'doi' && dois.includes(a.value))); return json({ esearchresult: { count: hits.length, idlist: hits.map((r) => r.uid) } }); }
       for (const [k, v] of Object.entries(designCounts)) if (p.term.includes(k)) return json({ esearchresult: { count: v.count, idlist: v.ids } });
       if (/\[pt\]/.test(p.term)) return json({ esearchresult: { count: 0, idlist: [] } });
       return json({ esearchresult: { count, idlist: Object.keys(recs).filter((id) => recs[id].relevant) } });
@@ -454,4 +454,70 @@ test('topic: a browser-style network failure (a 429 with no CORS header) is retr
   const e = await checkTopic('x', { fetch: f, gap: 0 });
   assert.equal(e.total, 2);
   assert.ok(n > 1);
+});
+
+// Answer first (2026-12-21): an answer is checked on its own, by number and by title.
+import { linkRefs, statedTitles, titleFits, answerSummary } from '../src/topic.mjs';
+const PAPERS = {
+  100: { ...rec('100', 2013, ['Randomized Controlled Trial'], '10.1000/sham'), title: 'Arthroscopic partial meniscectomy versus sham surgery for a degenerative meniscal tear.', abstract: 'Outcomes after surgery were no better than those after a sham procedure.' },
+  101: { ...rec('101', 2008, ['Journal Article'], '10.1000/scan'), title: 'Incidental meniscal findings on knee MRI in middle-aged and elderly persons.', abstract: 'Incidental meniscal findings are common in the general population.' },
+};
+const checkAlone = (t) => checkAnswer(t, null, { fetch: pubmedStub({ recs: PAPERS }), gap: 0 });
+const verdicts = (a) => Object.fromEntries(a.cited.map((c) => [c.cited, c.verdict]));
+
+test('an answer is checked with no topic: real is REAL, and nothing is said to be left out', async () => {
+  const a = await checkAlone('Surgery was "no better than those after a sham procedure" (PMID 100). See doi 10.9999/none.');
+  assert.deepEqual(verdicts(a), { 'PMID 100': 'REAL', '10.9999/none': 'NOT_IN_PUBMED' });
+  assert.deepEqual(a.left_out, []);
+  assert.equal(gateSentences('Surgery was "no better than those after a sham procedure" (PMID 100).', a)[0].verdict, 'KEPT');
+  assert.match(answerSummary(a)[0], /^1 of 2 citations found/);
+});
+
+test('a real number under another paper\'s title is caught, in a reference list, a link and a quoted title', async () => {
+  for (const t of [
+    'Surgery works [1].\n\nReferences\n1. Smith J, Jones K. Meniscectomy prevents later knee arthroplasty in athletes. N Engl J Med. 2019. PMID: 101',
+    'Shown in [Meniscectomy prevents later knee arthroplasty in athletes](https://doi.org/10.1000/scan).',
+    'According to "Meniscectomy prevents arthroplasty: a randomized trial" (PMID 101), surgery works.',
+  ]) assert.deepEqual(Object.values(verdicts(await checkAlone(t))), ['WRONG_TITLE'], t);
+});
+
+test('a correct reference is never called a wrong title, however it is written', async () => {
+  for (const line of [
+    '1. Englund M, Guermazi A, Gale D, et al. Incidental meniscal findings on knee MRI in middle-aged and elderly persons. N Engl J Med. 2008;359(11):1108-15. PMID: 101',
+    '[1] Englund, M., Guermazi, A. (2008). Incidental Meniscal Findings on Knee MRI in Middle-Aged and Elderly Persons. New England Journal of Medicine. https://doi.org/10.1000/scan',
+    '- **Englund et al. 2008** "Incidental meniscal findings on knee MRI in middle-aged and elderly persons" PMID 101',
+    '1. Englund M, Guermazi A, Gale D, Hunter DJ, Aliabadi P, Clancy M. N Engl J Med. 2008;359:1108-15. PMID 101',
+    '1. PMID 101',
+  ]) assert.deepEqual([...new Set(Object.values(verdicts(await checkAlone(`Tears are common [1].\n\n## References\n${line}`))))], ['REAL'], line);
+  assert.ok(titleFits('[Meniskus und Alter in der Praxis].', 'something else entirely here'));
+});
+
+test('a numbered citation is followed to its paper, and the list itself is not graded as claims', async () => {
+  const t = 'Surgery was "no better than those after a sham procedure".[1] Scans mislead [1, 2]. Nothing cited here.\n\n**References:**\n1. PMID 100\n2. doi:10.1000/scan';
+  const a = await checkAlone(t);
+  const g = gateSentences(t, a);
+  assert.deepEqual(g.map((x) => x.verdict), ['KEPT', 'STRUCK', 'UNCITED']);
+  assert.match(g[1].text, /PMID 100 ; 10\.1000\/scan/);
+  assert.equal(a.quotes[0].verdict, 'QUOTE_IN_SOURCE');
+});
+
+test('a numbered list of claims with no reference heading is left alone, and an entry with no number is reported', async () => {
+  const t = '1. Surgery works (PMID 100)\n2. Scans mislead (PMID 101)';
+  assert.deepEqual(linkRefs(t), { body: t, refs: [] });
+  const a = await checkAlone('It works [1].\n\nSources\n1. Smith J. A paper with no identifier. 2019.');
+  assert.equal(a.unverifiable.length, 1);
+  assert.equal(statedTitles('It works [1].\n\nSources\n1. Smith J. A paper with no identifier. 2019.').length, 0);
+});
+
+test('the check page: the answer comes first, no topic is prefilled, and the result precedes the evidence', () => {
+  const page = readFileSync(new URL('../site/check.html', import.meta.url), 'utf8');
+  assert.ok(page.indexOf('id="answer"') < page.indexOf('id="topic"'));
+  assert.doesNotMatch(/<input[^>]*id="topic"[^>]*>/.exec(page)[0], /\bvalue=|\brequired\b/);
+  assert.ok(page.indexOf("'The answer you pasted'") < page.indexOf('e.total.toLocaleString()'));
+});
+
+test('proportion: a sentence that claims no effect is not said to drop a limit; one that does is', () => {
+  const abs = 'There were no significant differences between groups.';
+  assert.deepEqual(claimFlags('The operation is common, "yet rigorous evidence of its efficacy is lacking".', { design: 'rct' }, abs), []);
+  assert.ok(claimFlags('Surgery was better than sham.', { design: 'rct' }, abs).includes('QUALIFIER_DROPPED'));
 });

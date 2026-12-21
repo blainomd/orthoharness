@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto';
 import { checkTopic, checkAnswer, groundedPrompt, fetchAbstracts, sentences, gateSentences } from './topic.mjs';
 export { sentences, gateSentences };
 
-export const GATE_VERSION = 'ask-gate/1';
+export const GATE_VERSION = 'ask-gate/2';
 
 const sha = (s) => createHash('sha256').update(s).digest('hex');
 

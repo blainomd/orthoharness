@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Check a topic · orthoharness</title>
-<meta name="description" content="Type an orthopaedic question and see what every JBJS journal has published on it, by level of evidence, with where the evidence runs out. Paste an AI answer to check each citation it gives and the strong evidence it left out.">
+<title>Check an AI answer · orthoharness</title>
+<meta name="description" content="Paste an orthopaedic AI answer. Every DOI, PMID, stated title and quote is checked against PubMed by fixed rules. Add a topic to see the published evidence by level and what the answer left out.">
 <link rel="canonical" href="https://orthoharness.com/check">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='9' fill='%23111D33'/%3E%3Cpath d='M9 18.5h13M9 24.5h22M9 30.5h14' fill='none' stroke='%23fff' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M27.5 8.8v8.4M23.9 10.9l7.2 4.2M31.1 10.9l-7.2 4.2' fill='none' stroke='%23F0C46A' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
-<meta property="og:title" content="Check a topic against everything JBJS has published">
+<meta property="og:title" content="Check an orthopaedic AI answer against PubMed">
 <meta property="og:description" content="An open benchmark harness for orthopaedic AI. Apache-2.0, no dependencies.">
 <meta property="og:url" content="https://orthoharness.com/check">
 <meta property="og:image" content="https://orthoharness.com/og.png">
@@ -104,14 +104,16 @@ ul.recs a:hover{color:var(--mint2)}
 .meta{display:block;font:500 12px/1.5 var(--mono);color:var(--dim)}
 .v{display:inline-block;margin-right:8px;padding:2px 8px;border-radius:2px;font:600 11px/1.6 var(--mono);letter-spacing:.06em;text-transform:uppercase}
 .v.IN_EVIDENCE{background:var(--mint);color:#04130d}
+.v.REAL{background:var(--mint);color:#04130d}
 .v.REAL_OUTSIDE_SEARCH,.v.NOT_IN_PUBMED{background:var(--amber);color:#1a1000}
-.v.RETRACTED{background:#b91c1c;color:#fff}
+.v.RETRACTED,.v.WRONG_TITLE{background:#b91c1c;color:#fff}
 h3{font:400 24px/1.25 var(--serif);margin:28px 0 6px}
 .after{display:none}
 #out:has(h2) + .after{display:block}
 .after{margin-top:28px;padding:18px 20px;border-left:3px solid var(--mint);background:var(--card)}
 .after h2{margin:0 0 8px}
 @media print{body > :not(section:has(#out)),section:has(#out) .w > :not(#out){display:none!important}section:has(#out){padding:0;border:0}body{background:#fff;color:#000}a{color:#000}}
+@media (prefers-color-scheme: light){:root:not([data-theme="dark"]) .btn.p,:root:not([data-theme="dark"]) .v{color:#fff}}
 </style>
 <!-- estate-pwa v1 -->
 <link rel="manifest" href="/manifest.webmanifest">
@@ -125,22 +127,22 @@ h3{font:400 24px/1.25 var(--serif);margin:28px 0 6px}
 <body>
 <header class="top"><div class="w"><a class="brand" href="/">orthoharness</a><nav class="nav" aria-label="Sections"><a href="/check">Check a topic</a><a href="https://github.com/blainomd/orthoharness#readme">Run it</a><a href="https://github.com/blainomd/orthoharness">GitHub</a></nav></div></header>
 <section class="job"><div class="w">
-  <h1>What has JBJS <em>actually</em> published on it?</h1>
-  <p class="lead">Type a question and see the matching JBJS articles by level of evidence. Paste an AI answer and each citation is checked against PubMed.</p>
+  <h1>Are the papers in that AI answer <em>real</em>?</h1>
+  <p class="lead">Paste the answer. Each citation and quote is checked against PubMed. Add a topic to see the published evidence and what the answer left out.</p>
   <form id="f">
-    <div><label for="topic">Topic</label><input type="text" id="topic" name="topic" required maxlength="300" placeholder="e.g. platelet-rich plasma knee osteoarthritis" value="platelet-rich plasma knee osteoarthritis"></div>
+    <div><label for="answer">The AI answer</label><textarea id="answer" name="answer" placeholder="Paste all of it, with its reference list. DOIs and PMIDs are checked."></textarea></div>
+    <div><label for="topic">Topic (optional with an answer)</label><input type="text" id="topic" name="topic" maxlength="300" placeholder="e.g. platelet-rich plasma knee osteoarthritis"></div>
     <div class="row2">
       <div><label for="scope">Where to look</label><select id="scope" name="scope"><option value="jbjs">Every JBJS journal</option><option value="ortho">Orthopaedic journals</option><option value="all">All of PubMed</option></select></div>
       <div><label for="since">Published since</label><input type="text" id="since" name="since" inputmode="numeric" maxlength="4" placeholder="any year"></div>
     </div>
-    <div><label for="answer">An AI answer to check (optional)</label><textarea id="answer" name="answer" placeholder="Paste the answer, with its citations. DOIs and PMIDs are checked; an author-year mention with neither is listed, never passed."></textarea></div>
-    <p class="note">Never type patient information. Your question goes from your browser straight to PubMed; nothing is stored.</p>
+    <p class="note">Never type patient information. Your topic and the citation numbers go straight to PubMed; the answer stays in your browser.</p>
     <div class="btns"><button class="btn p" id="go" type="submit">Check</button></div>
   </form>
   <div id="out" aria-live="polite"></div>
   <div class="after">
     <h2>Done.</h2>
-    <p>You now have the matching JBJS articles by level of evidence, and, if you pasted an answer, every citation and quote checked against PubMed. Print it or save it as a PDF to keep or bring to a journal club; nothing was stored here.</p>
+    <p>Every DOI and PMID in the answer was looked up in PubMed. A real citation can still fail to support the claim, so read the papers that matter. Print it or save it as a PDF to keep or bring to a journal club; nothing was stored here.</p>
     <div class="btns"><button type="button" class="btn p" id="print">Print or save as PDF</button><button type="button" class="btn" id="share">Copy a link to this topic</button></div>
     <p class="opt">Optional next step: the same check sits beside the other DecisionIndex tests at <a data-step="next" data-handoff="decisionindex_com" href="https://decisionindex.com/ortho">decisionindex.com/ortho</a>.</p>
     <p class="opt">For your patients: <a id="to-gate" data-step="next" data-handoff="harnesshealth_ai" href="https://harnesshealth.ai/provider#hand">hand them Harness Health's check</a>, where a person checks an AI summary of their own note against the original, by fixed rules, with nothing sent.</p>
@@ -150,17 +152,18 @@ h3{font:400 24px/1.25 var(--serif);margin:28px 0 6px}
   <p class="k">What this is, and is not</p>
   <p>It reads PubMed&apos;s public index: the JBJS family as PubMed lists it (The Journal of Bone &amp; Joint Surgery American and British volumes, JBJS Reviews, JBJS Open Access, JBJS Essential Surgical Techniques, JBJS Case Connector), about 38,000 articles. It shows titles and links, never full text or whole abstracts (one sentence only: a cited paper&apos;s own conclusion, when the proportion check flags it), and it does not summarize: it shows what exists, not what it proves. Levels come from PubMed publication types, and the newest articles may not be typed yet. A citation not found in PubMed is a reason to look, not a finding of fabrication.</p>
   <p><strong>No AI writes anything on this page.</strong> Every title, year, journal and DOI is copied from the PubMed record; the counts are PubMed&apos;s counts; the verdicts and the &ldquo;runs out&rdquo; lines are fixed rules in open code. The one ranking not done by this code is the order of &ldquo;Most relevant&rdquo;, which is PubMed&apos;s own Best Match. Quotes are checked word for word against the paper&apos;s PubMed abstract (read to match, never shown here), so an invented quote under a real citation is caught; quoting a paper&apos;s own title names it and supports nothing. Each sentence of a pasted answer is then kept, listed, struck, uncited or abstained by fixed rules. The grounded prompt you copy carries the abstracts, so the AI can quote them. What no rule can check: whether the quoted words mean what the answer says they mean. That still takes a person reading the paper.</p>
+  <p><strong>The title check.</strong> A real PMID or DOI can sit under a title that belongs to another paper, or to none. Where the answer gives a title, its words are compared with PubMed&apos;s. Very short titles, and two papers with nearly the same title, can slip through, so the real title is always shown beside the number for you to compare.</p>
   <p><strong>The proportion check.</strong> A quote can be word for word in the paper and still claim more than the paper shows, because an abstract&apos;s conclusion is often the sentence that outruns its own study (Billi, <a href="https://fbilli.substack.com" target="_blank" rel="noopener">The Claims We Don&apos;t Quite Make</a>, 2026). Each sentence of a pasted answer that cites a PMID or DOI is compared with that paper&apos;s design and abstract: cause claimed from a study that is not a trial; predicting or detecting with no accuracy figure reported; &ldquo;strongly&rdquo; where the abstract says modest; a stated limit dropped; and doubt pushed past the source (&ldquo;no evidence&rdquo; for a paper that reports a significant finding), because an AI that agrees with your skepticism amplifies it as easily as it amplifies a promise. The cited paper&apos;s own conclusion is checked the same way. It reads words, not meaning: a flag is a reason to read the paper, never a finding.</p>
   <p>The same check runs from the command line: <code>node bin/orthoharness.mjs topic "your question" --answer ai.txt</code>.</p>
 </div></section>
 <footer><div class="w"><p>orthoharness · Apache-2.0 · a reference implementation, not a validated benchmark · <a href="/">home</a></p></div></footer>
 <script type="module">
-import { checkTopic, checkAnswer, groundedPrompt, fetchAbstracts, PROPORTION_WORDS, gateSentences } from '/topic.mjs?v=89e202ac2107';
+import { checkTopic, checkAnswer, answerSummary, groundedPrompt, fetchAbstracts, PROPORTION_WORDS, gateSentences } from '/topic.mjs?v=8f698dee8f48';
 const $ = (s) => document.querySelector(s);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
-const VERDICT = { IN_EVIDENCE: 'In the evidence', REAL_OUTSIDE_SEARCH: 'Real, off this search', NOT_IN_PUBMED: 'Not in PubMed', RETRACTED: 'Retracted' };
+const VERDICT = { REAL: 'In PubMed', WRONG_TITLE: 'Wrong title', IN_EVIDENCE: 'In the evidence', REAL_OUTSIDE_SEARCH: 'Real, off this search', NOT_IN_PUBMED: 'Not in PubMed', RETRACTED: 'Retracted' };
 const QV = { QUOTE_IN_SOURCE: ['Quote found', 'These exact words are in the paper\'s abstract.'], QUOTE_IS_TITLE: ['Title only', 'These words are the paper\'s title. That names the paper; it does not support the claim.'], QUOTE_NOT_IN_ABSTRACT: ['Quote not in abstract', 'Not in the abstract. They may be in the full text: read it before relying on this claim.'], QUOTE_NO_ABSTRACT: ['No abstract', 'PubMed has no abstract for this paper: read the full text.'], QUOTE_NO_SOURCE: ['No source', 'No PMID or DOI in the same sentence, so there is nothing to check it against.'] };
-const WHY = { IN_EVIDENCE: 'Real, and in the evidence for this topic.', REAL_OUTSIDE_SEARCH: 'Real, but not in this search (another journal, or other words). Check that it is about this question.', NOT_IN_PUBMED: 'Not in PubMed. Check it by hand; this is not a finding of fabrication.', RETRACTED: 'This paper has been retracted.' };
+const WHY = { REAL: 'Found in PubMed.', WRONG_TITLE: 'The answer names one paper, but this number belongs to a different one, shown here.', IN_EVIDENCE: 'Real, and in the evidence for this topic.', REAL_OUTSIDE_SEARCH: 'Real, but not in this search (another journal, or other words). Check that it is about this question.', NOT_IN_PUBMED: 'Not in PubMed. Check it by hand; this is not a finding of fabrication.', RETRACTED: 'This paper has been retracted.' };
 function recItem(r) {
   const li = el('li'); const a = el('a', null, r.title + (r.retracted ? ' (RETRACTED)' : ''));
   a.href = r.url; a.target = '_blank'; a.rel = 'noopener';
@@ -171,38 +174,21 @@ function list(recs) { const ul = el('ul', 'recs'); recs.forEach((r) => ul.append
 $('#f').addEventListener('submit', async (ev) => {
   ev.preventDefault();
   const out = $('#out'); const go = $('#go');
-  const topic = $('#topic').value.trim(); if (!topic) return;
+  const topic = $('#topic').value.trim(); const answer = $('#answer').value.trim();
+  if (!topic && !answer) { out.replaceChildren(el('p', 'ro', 'Paste an AI answer, or type a topic.')); $('#answer').focus(); return; }
   const since = /^\d{4}$/.test($('#since').value.trim()) ? $('#since').value.trim() : undefined;
   go.disabled = true; go.textContent = 'Checking PubMed…'; out.replaceChildren(el('p', 'note', 'Asking PubMed, a few requests a second, as it asks of everyone.'));
   try {
-    const e = await checkTopic(topic, { scope: $('#scope').value, since });
-    const answer = $('#answer').value.trim();
+    const e = topic ? await checkTopic(topic, { scope: $('#scope').value, since }) : null;
     const a = answer ? await checkAnswer(answer, e) : null;
     out.replaceChildren();
-    out.append(el('h2', null, e.total.toLocaleString() + ' matching ' + (e.total === 1 ? 'article' : 'articles')), el('p', 'note', e.scope_label + ' · PubMed · titles and links only'));
-    for (const n of e.runs_out) out.append(el('p', 'ro', n));
-    const lv = el('div', 'lv');
-    for (const l of e.levels) { const d = el('div'); d.append(el('b', null, String(l.count)), el('span', null, l.label)); lv.append(d); }
-    out.append(lv);
-    for (const l of e.levels.filter((x) => x.records.length)) out.append(el('h3', null, l.label + ', newest first'), list(l.records));
-    if (e.relevant.length) out.append(el('h3', null, 'Most relevant, any level'), list(e.relevant));
-    const box = el('div', 'ro');
-    const cp = el('button', 'btn', 'Copy the grounded prompt'); cp.type = 'button';
-    const pre = el('pre'); pre.hidden = true;
-    cp.addEventListener('click', async () => {
-      cp.disabled = true; cp.textContent = 'Fetching the abstracts\u2026';
-      let gp;
-      try { gp = groundedPrompt(e, await fetchAbstracts(e)); } catch { cp.disabled = false; cp.textContent = 'PubMed did not answer: try again'; return; }
-      pre.textContent = gp; cp.disabled = false;
-      try { await navigator.clipboard.writeText(gp); cp.textContent = 'Copied'; } catch { cp.textContent = 'Select and copy the prompt below'; pre.hidden = false; }
-    });
-    box.append(el('p', null, 'Ask any AI with this prompt. It lists the records above with their PubMed abstracts, so the AI can quote the words each claim rests on and may cite nothing else. Paste its answer back here and every citation and quote is checked.'), cp, pre);
-    out.append(box);
+    $('#share').style.display = topic ? '' : 'none';
     if (a) {
       out.append(el('h2', null, 'The answer you pasted'));
-      if (!a.cited.length) out.append(el('p', 'ro', 'It cites no DOI or PMID, so none of its sources can be checked.'));
+      for (const line of answerSummary(a)) out.append(el('p', 'ro', line));
       const ul = el('ul', 'recs');
-      for (const c of a.cited) {
+      const worst = ['WRONG_TITLE', 'NOT_IN_PUBMED', 'RETRACTED'];
+      for (const c of [...a.cited].sort((x, y) => worst.includes(y.verdict) - worst.includes(x.verdict))) {
         const li = el('li'); li.append(el('span', 'v ' + c.verdict, VERDICT[c.verdict]), el('span', null, c.cited + ': ' + WHY[c.verdict]));
         if (c.record) { const x = el('a', null, ' ' + c.record.title); x.href = c.record.url; x.target = '_blank'; x.rel = 'noopener'; li.append(el('span', 'meta', c.record.year + ' · ' + c.record.journal), x); }
         ul.append(li);
@@ -221,21 +207,43 @@ $('#f').addEventListener('submit', async (ev) => {
         const li = el('li'); li.append(el('span', 'v REAL_OUTSIDE_SEARCH', 'The source'), el('span', null, 'PMID ' + x.record.pmid + ': ' + x.flags.map((f) => PROPORTION_WORDS[f]).join('; ') + '. '), el('span', 'meta', 'Its conclusion: \u201c' + (x.conclusion.length > 220 ? x.conclusion.slice(0, 217) + '\u2026' : x.conclusion) + '\u201d'));
         ul.append(li);
       }
-      if (a.unverifiable.length) ul.append(el('li', null, a.unverifiable.length + ' author-year mention(s) with no DOI or PMID, never counted as a pass: ' + a.unverifiable.join('; ')));
+      if (a.unverifiable.length) ul.append(el('li', null, a.unverifiable.length + ' source(s) with no DOI or PMID, never counted as a pass: ' + a.unverifiable.join('; ')));
       out.append(ul);
       const gs = gateSentences(answer, a);
       if (gs.length) {
-        const GV = { KEPT: ['Kept', 'IN_EVIDENCE', 'cites a record in the evidence and quotes words that are in its abstract'], LISTED: ['Listed', 'REAL_OUTSIDE_SEARCH', 'quotes only a paper title: it names the paper, it supports nothing'], STRUCK: ['Struck', 'NOT_IN_PUBMED', ''], UNCITED: ['Uncited', 'REAL_OUTSIDE_SEARCH', 'no citation, so not shown as supported'], ABSTAINED: ['Abstained', 'IN_EVIDENCE', 'says the records do not answer it, which is a correct answer'] };
+        const GV = { KEPT: ['Kept', 'IN_EVIDENCE', 'cites a real record and quotes words that are in its abstract'], LISTED: ['Listed', 'REAL_OUTSIDE_SEARCH', 'quotes only a paper title: it names the paper, it supports nothing'], STRUCK: ['Struck', 'NOT_IN_PUBMED', ''], UNCITED: ['Uncited', 'REAL_OUTSIDE_SEARCH', 'no citation, so not shown as supported'], ABSTAINED: ['Abstained', 'IN_EVIDENCE', 'says the records do not answer it, which is a correct answer'] };
         const n = (v) => gs.filter((g) => g.verdict === v).length;
         out.append(el('h3', null, 'Sentence by sentence: ' + n('KEPT') + ' of ' + gs.length + ' kept'));
-        out.append(el('p', 'meta', 'A sentence is kept only when every record it cites is in the evidence above and it quotes words found in that record\u2019s abstract. Kept means checkable, not true: a person still reads whether the words mean what the sentence says.'));
+        out.append(el('p', 'meta', 'A sentence is kept only when every record it cites checks out (and, with a topic, is in the evidence below) and it quotes words found in that record\u2019s abstract. Kept means checkable, not true: a person still reads whether the words mean what the sentence says.'));
         const sl = el('ul');
         for (const g of gs) { const v = GV[g.verdict]; const t = g.text.replace(/^[*\-\u2022\s]+/, '').replace(/\*\*/g, ''); const li = el('li'); li.append(el('span', 'v ' + v[1], v[0]), el('span', null, (t.length > 220 ? t.slice(0, 217) + '\u2026' : t) + ' '), el('span', 'meta', v[2] || g.reason)); sl.append(li); }
         out.append(sl);
       }
-      out.append(el('h3', null, a.left_out.length ? 'Strong evidence the answer did not cite (' + a.left_out.length + ')' : 'It cites every guideline, meta-analysis and randomized trial shown above.'));
+      if (e?.total) out.append(el('h3', null, a.left_out.length ? 'Strong evidence the answer did not cite (' + a.left_out.length + ')' : 'It cites every guideline, meta-analysis and randomized trial shown below.'));
       if (a.left_out.length) out.append(list(a.left_out));
     }
+    if (e) {
+      out.append(el('h2', null, e.total.toLocaleString() + ' matching ' + (e.total === 1 ? 'article' : 'articles')), el('p', 'note', e.scope_label + ' · PubMed · titles and links only'));
+      for (const n of e.runs_out) out.append(el('p', 'ro', n));
+      const lv = el('div', 'lv');
+      for (const l of e.levels) { const d = el('div'); d.append(el('b', null, String(l.count)), el('span', null, l.label)); lv.append(d); }
+      out.append(lv);
+      for (const l of e.levels.filter((x) => x.records.length)) out.append(el('h3', null, l.label + ', newest first'), list(l.records));
+      if (e.relevant.length) out.append(el('h3', null, 'Most relevant, any level'), list(e.relevant));
+      const box = el('div', 'ro');
+      const cp = el('button', 'btn', 'Copy the grounded prompt'); cp.type = 'button';
+      const pre = el('pre'); pre.hidden = true;
+      cp.addEventListener('click', async () => {
+        cp.disabled = true; cp.textContent = 'Fetching the abstracts\u2026';
+        let gp;
+        try { gp = groundedPrompt(e, await fetchAbstracts(e)); } catch { cp.disabled = false; cp.textContent = 'PubMed did not answer: try again'; return; }
+        pre.textContent = gp; cp.disabled = false;
+        try { await navigator.clipboard.writeText(gp); cp.textContent = 'Copied'; } catch { cp.textContent = 'Select and copy the prompt below'; pre.hidden = false; }
+      });
+      box.append(el('p', null, 'Ask any AI with this prompt. It lists the records above with their PubMed abstracts, so the AI can quote the words each claim rests on and may cite nothing else. Paste its answer back here and every citation and quote is checked.'), cp, pre);
+      out.append(box);
+    }
+    if (a) out.scrollIntoView({ block: 'start' });
   } catch (err) {
     out.replaceChildren(el('p', 'ro', 'PubMed did not answer (' + err.message + '). Wait a minute and try again.'));
   } finally { go.disabled = false; go.textContent = 'Check'; }

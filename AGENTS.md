@@ -25,3 +25,6 @@ Name the stage, never past it. This harness is Stage 1 tooling (synthetic demo c
 
 ## Panel review (2026-12-21)
 `panel/README.md` is the path for the first ten real cases; code in `src/panel.mjs`, reviewer page in `panel/reviewer.html` (not part of `site/`, never deployed). Real cases, reviewer files and packets stay out of this public repo; `test/panel.test.mjs` fails if a tracked case is not marked synthetic. A tally is a count, never a validation.
+
+## The check page, answer first (2026-12-21)
+`/check` is served here (no redirect). The pasted answer is the first field and the first result; the topic is optional and never prefilled. A real PMID or DOI under another paper's title is `WRONG_TITLE`; `[1]` is followed to its entry only under a References-type heading. decisionindex.com/ortho keeps its own copy and does not have this until it is ported.
