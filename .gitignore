@@ -3,3 +3,5 @@ runs/
 .env
 *.local.jsonl
 .firebase/
+cases/private/
+review-*.json

@@ -11,6 +11,7 @@ import { delta } from '../src/delta.mjs';
 import { screenRefs, refsMarkdown } from '../src/refs.mjs';
 import { checkTopic, checkAnswer, topicMarkdown, groundedPrompt, fetchAbstracts, SCOPES } from '../src/topic.mjs';
 import { ask, askMarkdown } from '../src/ask.mjs';
+import { screenCase, readyForPanel, packetHtml, tally, tallyMarkdown, toReplay } from '../src/panel.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const USAGE = `orthoharness <command>
@@ -26,6 +27,9 @@ const USAGE = `orthoharness <command>
       chat adapter reads ORTHOHARNESS_BASE_URL, ORTHOHARNESS_MODEL and ORTHOHARNESS_API_KEY from the environment
   validate <cases>              check every case file against the format
   hash <cases>                  sha256 commitment to a case set: publish the hash, keep the questions
+  screen <cases>                likely identifiers in a case set, by fixed pattern; exits 3 if any. A clean screen is not proof
+  packet <cases> --out <file.html>   one offline page for a reviewing surgeon: cases blind, one stage at a time (see panel/README.md)
+  tally <cases> <review.json...> [--out <dir>]   count the reviewers' votes per case; never a validation
   compare <run-a.json> <run-b.json>   side by side, e.g. aided vs unaided
   delta <draft.txt> <signed.txt> [--case <id>]   keep-or-strike labels as JSON lines
   refs <references.txt> [--json] [--offline]   screen a reference list at CrossRef; exits 3 if any reference is flagged
@@ -68,6 +72,38 @@ async function main() {
     return;
   }
   if (cmd === 'hash') { console.log(caseSetHash(load(pos[0] ?? join(ROOT, 'cases/demo')))); return; }
+  if (cmd === 'screen') {
+    const cases = load(pos[0] ?? join(ROOT, 'cases/demo'));
+    const found = cases.flatMap(screenCase);
+    for (const f of found) console.log(`${f.id}: possible ${f.kind} in ${f.where}, character ${f.at}`);
+    console.log(`${found.length} possible identifiers in ${cases.length} cases. A person still has to read every case.`);
+    if (found.length) process.exitCode = 3;
+    return;
+  }
+  if (cmd === 'packet') {
+    if (!pos[0] || typeof flags.out !== 'string') { process.stdout.write(USAGE); process.exit(1); }
+    const cases = load(pos[0]);
+    const errs = cases.flatMap(readyForPanel);
+    if (!cases.length) errs.push('no cases found');
+    if (errs.length) { console.error(errs.join('\n')); console.error('No packet written.'); process.exit(3); }
+    mkdirSync(dirname(flags.out), { recursive: true });
+    writeFileSync(flags.out, packetHtml(cases, readFileSync(join(ROOT, 'panel/reviewer.html'), 'utf8')));
+    console.log(`wrote ${flags.out}: ${cases.length} cases, case set sha256 ${caseSetHash(cases)}`);
+    return;
+  }
+  if (cmd === 'tally') {
+    if (pos.length < 2) { process.stdout.write(USAGE); process.exit(1); }
+    const cases = load(pos[0]);
+    const files = pos.slice(1).map((f) => JSON.parse(readFileSync(f, 'utf8')));
+    const text = tallyMarkdown(tally(cases, files));
+    if (typeof flags.out === 'string') {
+      mkdirSync(flags.out, { recursive: true });
+      writeFileSync(join(flags.out, 'panel.md'), text);
+      files.forEach((f, i) => writeFileSync(join(flags.out, `reviewer-${i + 1}.jsonl`), toReplay(cases, f)));
+    }
+    process.stdout.write(text);
+    return;
+  }
   if (cmd === 'compare') {
     const [a, b] = pos.map((f) => JSON.parse(readFileSync(f, 'utf8')));
     if (!a || !b) { process.stdout.write(USAGE); process.exit(1); }

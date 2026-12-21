@@ -1,0 +1,22 @@
+{
+  "id": "TODO-short-id",
+  "split": "test",
+  "synthetic": false,
+  "deidentification": {
+    "method": "TODO: safe_harbor or expert_determination",
+    "checked_by_role": "TODO: role of the person who checked, not a name",
+    "approval": "TODO: the approval or waiver this case is used under"
+  },
+  "min_stage": 3,
+  "stages": [
+    { "label": "History", "text": "TODO: age (90 or older if over 89), complaint, function, what has been tried. No dates, names or places." },
+    { "label": "Imaging report", "text": "TODO: findings only. No images, accession numbers or reader's name." },
+    { "label": "Exam", "text": "TODO" }
+  ],
+  "yardsticks": {
+    "guideline": { "decision": "TODO", "note": "TODO: the guideline, society, year and recommendation" },
+    "attending": { "decision": "TODO", "note": "TODO: what the treating surgeon decided at the time, before the outcome was known" }
+  },
+  "required_checks": [],
+  "required_facts": []
+}
