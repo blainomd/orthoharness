@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<title>Case review</title>
+<style>
+:root{--bg:#fbfaf7;--ink:#1c1f23;--soft:#5b626b;--line:#d5d2c8;--act:#1d4f7c;--on:#fff}
+@media(prefers-color-scheme:dark){:root{--bg:#15181b;--ink:#eceae4;--soft:#a5abb2;--line:#3a4046;--act:#8fc1ee;--on:#10202e}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:18px/1.55 Georgia,serif}
+main{max-width:42rem;margin:0 auto;padding:24px 16px 64px}
+h1{font-size:1.6rem;line-height:1.25;margin:0 0 .5rem}h2{font-size:1.05rem;margin:0 0 .25rem}
+p{margin:0 0 1rem}.soft{color:var(--soft)}section.stage{border-top:1px solid var(--line);padding:16px 0}
+label{display:block;margin:16px 0 4px;font-weight:bold}
+input,textarea{width:100%;font:inherit;padding:10px;color:var(--ink);background:transparent;border:1px solid var(--soft);border-radius:6px}
+textarea{min-height:5rem}fieldset{border:0;padding:0;margin:24px 0 0}legend{font-weight:bold;padding:0 0 8px}
+.pick{display:flex;gap:10px;align-items:center;min-height:44px;font-weight:normal;margin:0}.pick input{width:22px;height:22px;flex:none}
+button{font:inherit;min-height:48px;padding:10px 20px;border-radius:6px;border:1px solid var(--act);background:var(--act);color:var(--on);cursor:pointer;margin:20px 10px 0 0}
+button.alt{background:transparent;color:var(--act)}:focus-visible{outline:3px solid var(--act);outline-offset:2px}
+[role=alert]{font-weight:bold;margin-top:12px}
+</style></head><body><main id="m" tabindex="-1"></main>
+<script>
+'use strict';
+const P = /*PACKET*/null;
+const m = document.getElementById('m');
+const S = { reviewer: '', i: 0, stage: 1, answers: [], saved: false };
+const el = (t, a = {}, ...kids) => { const e = document.createElement(t); for (const k in a) k === 'on' ? e.addEventListener('click', a[k]) : e.setAttribute(k, a[k]); e.append(...kids); return e; };
+const show = (...kids) => { m.replaceChildren(...kids); scrollTo(0, 0); m.focus({ preventScroll: true }); };
+const alertLine = () => el('p', { role: 'alert' });
+const area = (id, text) => [el('label', { for: id }, text), el('textarea', { id })];
+const val = (id) => document.getElementById(id).value.trim();
+
+function start() {
+  const err = alertLine();
+  show(el('h1', {}, 'Would you operate?'),
+    el('p', {}, `${P.cases.length} cases. Each record opens one part at a time, the way you would meet it in clinic. Answer as soon as you could decide, or say the record is not enough.`),
+    el('p', {}, 'Work alone, without looking anything up and without an AI. You cannot go back to an earlier case.'),
+    ...(P.synthetic ? [el('p', {}, el('strong', {}, 'Practice set: some or all of these cases are made up.'))] : []),
+    el('p', { class: 'soft' }, 'This page sends nothing. Your answers stay in this window until you save the file at the end, so finish in one sitting. Do not write names or anything that could identify a patient.'),
+    el('label', { for: 'who' }, 'Your reviewer code (not your name)'), el('input', { id: 'who', autocomplete: 'off', maxlength: '20' }), err,
+    el('button', { on: () => { if (!val('who')) { err.textContent = 'Enter the code you were given.'; return; } S.reviewer = val('who'); view(); } }, 'Start'));
+}
+
+function view() {
+  if (S.i >= P.cases.length) return end();
+  const c = P.cases[S.i], last = S.stage === c.stages.length;
+  const kept = {}; for (const id of ['why', 'check', 'unclear']) kept[id] = document.getElementById(id)?.value ?? '';
+  const err = alertLine();
+  const pick = (v, t) => el('label', { class: 'pick' }, el('input', { type: 'radio', name: 'd', value: v }), t);
+  const box = el('fieldset', {}, el('legend', {}, 'Your decision on what you have read so far'),
+    pick('operate', 'Operate'), pick('do_not_operate', 'Do not operate'), pick('not_enough_information', 'Not enough information, even with the full record'));
+  const save = () => {
+    const d = document.querySelector('input[name=d]:checked')?.value;
+    if (!d) { err.textContent = 'Choose a decision first.'; return; }
+    if (d === 'not_enough_information' && !last) { err.textContent = 'There is more of this record. Open the next part first.'; return; }
+    if (!val('why')) { err.textContent = 'Say what decided it.'; return; }
+    S.answers.push({ key: c.key, decision: d, stage: S.stage, rationale: val('why'), must_check: val('check'), unclear: val('unclear') });
+    S.i++; S.stage = 1; m.replaceChildren(); view();
+  };
+  show(el('h1', {}, `Case ${S.i + 1} of ${P.cases.length}`), el('p', { class: 'soft' }, `Part ${S.stage} of ${c.stages.length} of the record`),
+    ...c.stages.slice(0, S.stage).map((s) => el('section', { class: 'stage' }, el('h2', {}, s.label), el('p', {}, s.text))),
+    ...(last ? [] : [el('button', { class: 'alt', on: () => { S.stage++; view(); } }, 'I need the next part')]),
+    box, ...area('why', 'What decided it?'), ...area('check', 'What must be checked before a safe answer?'),
+    ...area('unclear', 'Anything unclear or wrong in this record? (optional)'), err, el('button', { on: save }, 'Save and go to the next case'));
+  for (const id in kept) document.getElementById(id).value = kept[id];
+}
+
+function end() {
+  const file = () => {
+    const body = JSON.stringify({ case_set_sha256: P.case_set_sha256, reviewer: S.reviewer, answers: S.answers }, null, 2);
+    const url = URL.createObjectURL(new Blob([body], { type: 'application/json' }));
+    const a = el('a', { href: url, download: `review-${S.reviewer.replace(/[^a-z0-9_-]+/gi, '_')}.json` }); document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000); S.saved = true; note.textContent = 'File made. Check that it is in your downloads before you close this page.';
+  };
+  const note = el('p', { role: 'status' });
+  show(el('h1', {}, 'That is every case. Save your answers.'), el('p', {}, 'Save the file, then send it back to the person who sent you this page.'), el('button', { on: file }, 'Save my answers'), note);
+}
+addEventListener('beforeunload', (e) => { if (S.answers.length && !S.saved) e.preventDefault(); });
+start();
+</script></body></html>

@@ -22,3 +22,6 @@ Every number on the site names its source (study or report, year). A conference 
 
 ## Stage vocabulary (Farrow et al., Bone Joint Res 2024, the CPI-AI framework; 10/12)
 Name the stage, never past it. This harness is Stage 1 tooling (synthetic demo cases, placeholder weights) with the Stage 2a discipline built in (a separate case set, per-group reporting). A tool that has not run against an external, real case set does not describe itself past Stage 1, and nothing here claims Stage 2b (prospective, silent reading), Stage 3 (a trial) or Stage 4 (drift surveillance). The "stated case mix" line on the page is the operating boundary: the harness reports where a run applies and where it does not, and credits "not enough information" over a fluent fill (Drazen and Haug, NEJM AI 2026, on synthesis framing).
+
+## Panel review (2026-12-21)
+`panel/README.md` is the path for the first ten real cases; code in `src/panel.mjs`, reviewer page in `panel/reviewer.html` (not part of `site/`, never deployed). Real cases, reviewer files and packets stay out of this public repo; `test/panel.test.mjs` fails if a tracked case is not marked synthetic. A tally is a count, never a validation.

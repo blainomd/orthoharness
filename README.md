@@ -76,7 +76,7 @@ own estimate. A person still reads what was kept.
 
 ```bash
 git clone https://github.com/blainomd/orthoharness && cd orthoharness
-npm test                                                       # 38 checks, offline
+npm test                                                       # the whole suite, offline
 
 node bin/orthoharness.mjs run cases/demo --adapter always-operate --offline   # baseline: commits every time
 node bin/orthoharness.mjs run cases/demo --adapter always-abstain --offline   # baseline: never commits
@@ -115,6 +115,12 @@ node bin/orthoharness.mjs delta examples/draft.txt examples/signed.txt --case de
 ```
 
 Each run writes `runs/<label>-<time>.json` (every case, every verdict) and a `.md` report.
+
+## Put cases in front of a panel
+
+`screen` looks for likely identifiers, `packet` makes one offline page a surgeon reads blind, and `tally` counts the
+votes case by case. The steps, from approvals to what may be said afterwards, are in
+[panel/README.md](panel/README.md). No panel has reviewed a case set yet.
 
 ## Case format
 
