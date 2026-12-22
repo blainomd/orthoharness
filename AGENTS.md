@@ -36,3 +36,13 @@ Name the stage, never past it. This harness is Stage 1 tooling (synthetic demo c
 
 ## Panel review (2026-12-21)
 `panel/README.md` is the path for the first ten real cases; code in `src/panel.mjs`, reviewer page in `panel/reviewer.html` (not part of `site/`, never deployed). Real cases, reviewer files and packets stay out of this public repo; `test/panel.test.mjs` fails if a tracked case is not marked synthetic. A tally is a count, never a validation.
+
+## Record (carried over from the Mac chat, 2026-12-21; this cloud chat is now the site's only row)
+- This repository is public. Keep this record, issues and pull requests to what anyone may read: no private plans, contacts, visitor counts or patient information.
+- The site's one job: check an orthopaedic topic, or an AI answer, against PubMed, in the browser. A made-up article number is flagged, never passed.
+- The benchmark's biggest gap is real cases. The seven demo cases are synthetic, so a score on them says nothing about clinical quality. The next real step is ten de-identified cases read by a panel of surgeons (`panel/README.md`). None has been collected yet.
+- 2026-12-15 the whole form and the Check button were moved onto the first phone screen; the button had sat well below it. Keep the lead short.
+- 2026-12-21 the panel kit was added: reviewers answer blind and the tool counts the votes. A count is not a validation.
+- 2026-12-21 open as a draft, pull request #3: the check page shows the answer first, catches wrong titles and follows numbered references.
+- A merge to main does not publish the site. Someone runs the release command above and then checks the live pages.
+- The live check covers five things: the home leads to the check, real journal articles come back from PubMed, a made-up article number is flagged, the form fits a phone, and each sibling link is counted.
