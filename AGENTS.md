@@ -12,10 +12,21 @@ An open benchmark harness for orthopaedic AI (Apache-2.0, Node 18+, no dependenc
   T=$(mktemp -d /tmp/oh-site.XXXXXX) && git archive HEAD:site | tar -x -C $T && git show HEAD:firebase.hosting.json > $T/firebase.json && cd $T
   firebase deploy --only hosting:orthoharness --project solvinghealth && ~/Documents/firebase-purge-release.sh orthoharness solvinghealth
   ```
-  **A door since 2026-11-14** (Blaine: same tool for a different person = a door, not a fold). `/` is the door for orthopaedic surgeons, researchers and device or AI teams: "Check an orthopaedic AI answer against the published evidence", one button (data-step=next) to the check at decisionindex.com/ortho, and the partner line (data-step=partner) to solvinghealth.com/partners#orthoharness (non-exclusive licence). `firebase.hosting.json` (repo root, not served) carries the headers plus 301s: `/check`, every extension-less path and every `.html` path go to decisionindex.com/ortho; `/llms.txt`, `/.well-known/agent.json`, `/robots.txt` still answer. The pre-door home, llms.txt and agent.json are kept in `site/archive/` (ignored by the deploy). The check itself is maintained at decisionindex.com.
   then curl the apex cache-busted (`/?v=…`, `/llms.txt`, `/.well-known/agent.json`) and audit that `/README.md`, `/package.json`, `/src/…` and `/cases/…` are 404 (only the files in `site/` may be served), and that `/check` runs a topic in a browser.
 - Hand-offs (2026-12-15): a sibling link after a result carries `data-handoff="<host with dots as _>"` and `data-step="next"`; `site/steps.js` asks this site for the empty `site/s/h-<that name>.txt` on a click (read from the host log by estate-os `crm/logs-count.mjs`). A new sibling link ships with its empty file; `test/handoff.test.mjs` holds both, and holds the first section of `/check` to a heading, one lead of 30 words or fewer and the form, so the Check button stays on the first phone screen.
 - Three layers move together: a claim on the page is also in `site/llms.txt` and, when it is a fact an agent would use, in `site/.well-known/agent.json` (bump `updated`).
+
+## What the site does now (checked live 2026-12-21; replaces the 2026-11-14 "door that redirects" note)
+The site does its job on its own pages. **Never add back the 301s that sent `/check` to decisionindex.com** (removed 2026-11-20; `redirects` is `[]`, held by a test).
+- `/`: "Check an answer" opens `/check`; three links open a check already run; the licence offer (solvinghealth.com/partners#orthoharness, non-exclusive) comes after the job.
+- `/check`: a topic, or a pasted AI answer, checked against PubMed in the browser. After a result: a "Done." block with Print or save as PDF, Copy a link to this topic, then the optional sibling links. A sibling link never comes before the result.
+- `site/print.js`: the printout keeps only the result (`#out`).
+- `site/link.js`: `/check?q=<topic>&scope=jbjs|ortho|all&since=YYYY` fills the form and runs it. Text pasted into the answer box never goes into a link. `llms.txt` and `agent.json` describe the same link form.
+- `site/steps.js`: counts start, result and next on this host only. Never what was typed or shown.
+- The Content-Security-Policy in `firebase.hosting.json` names each inline script by hash: editing one means a new hash (`npm test` fails until it matches). `connect-src` must keep eutils.ncbi.nlm.nih.gov or the check cannot reach PubMed.
+- Deploy trap: the files go straight into the deploy folder beside `firebase.json`, never in a `site/` subfolder. That mistake made every page a 404 for four minutes on 2026-11-20. Check `/` and `/check` for a 200 right after each release.
+- decisionindex.com/ortho runs the same check as part of its own set.
+- Do not add features on a guess: under 20 views a week the counts say nothing.
 
 ## Sourcing rule (the Luks and DOCSF digests, 10/3 and 10/12)
 Every number on the site names its source (study or report, year). A conference presentation or a recap may be attributed as such, in words, with "not yet published"; its numbers stay out of the site until the paper exists. Cite the study, never the blog or the post. No "free", no price, no "validated", no "accurate to N".
