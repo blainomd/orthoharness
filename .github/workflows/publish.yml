@@ -54,6 +54,15 @@ jobs:
           workload_identity_provider: projects/489007249571/locations/global/workloadIdentityPools/github/providers/github
           service_account: hosting-deploy@solvinghealth.iam.gserviceaccount.com
           create_credentials_file: true
+      # firebase only says "Failed to authenticate". Ask Google first, so a refusal shows its reason; a new permission can
+      # take a few minutes to reach everywhere. The token itself is never printed.
+      - name: Sign in to Google
+        run: |
+          for i in 1 2 3 4 5 6 7 8; do
+            if gcloud auth print-access-token >/dev/null 2>"$RUNNER_TEMP/why"; then echo "signed in on try $i"; exit 0; fi
+            echo "try $i: Google refused"; [ $i = 1 ] && head -c 1500 "$RUNNER_TEMP/why"; sleep 30
+          done
+          head -c 1500 "$RUNNER_TEMP/why"; exit 1
       - run: firebase deploy --only hosting:orthoharness --project "$GCP_PROJECT" --non-interactive
         working-directory: ${{ runner.temp }}/site
       - run: node .github/live-check.mjs https://orthoharness.com
