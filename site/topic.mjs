@@ -275,6 +275,14 @@ export async function checkAnswer(answer, evidence = null, opts = {}) {
   };
 }
 
+// "It cites every ..." is said only when strong evidence was shown and the answer cites it: no evidence, or an
+// answer with no citation, earns no praise.
+export function citesAllStrong(e, a) {
+  const strong = (e?.levels ?? []).filter((l) => HIGH.has(l.id)).flatMap((l) => l.records).filter((r) => !r.retracted);
+  const cited = new Set(a.cited.filter((c) => c.verdict === 'IN_EVIDENCE').map((c) => c.record.pmid));
+  return strong.length > 0 && strong.every((r) => cited.has(r.pmid));
+}
+
 // The result in plain sentences, problems first. It counts; it never says an answer is right.
 export function answerSummary(a) {
   const c = a.counts, out = [];
@@ -487,7 +495,8 @@ export function topicMarkdown(e, a = null) {
   if (e.relevant.length) L.push('## Most relevant, any level', '', ...e.relevant.map(line), '');
   if (a) {
     L.push(...answerMarkdown(a));
-    L.push('', a.left_out.length ? `**Strong evidence the answer did not cite (${a.left_out.length}):**` : 'It cites every guideline, meta-analysis and randomized trial shown above.', '');
+    if (a.left_out.length) L.push('', `**Strong evidence the answer did not cite (${a.left_out.length}):**`, '');
+    else if (citesAllStrong(e, a)) L.push('', 'It cites every guideline, meta-analysis and randomized trial shown above.', '');
     L.push(...a.left_out.map(line), '');
   }
   L.push('Levels come from PubMed publication types; the newest articles may not be typed yet. This is what exists, not what it shows: read the papers.', '');

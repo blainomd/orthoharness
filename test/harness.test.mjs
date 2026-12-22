@@ -521,3 +521,15 @@ test('proportion: a sentence that claims no effect is not said to drop a limit; 
   assert.deepEqual(claimFlags('The operation is common, "yet rigorous evidence of its efficacy is lacking".', { design: 'rct' }, abs), []);
   assert.ok(claimFlags('Surgery was better than sham.', { design: 'rct' }, abs).includes('QUALIFIER_DROPPED'));
 });
+
+test('no praise is given when no strong evidence was shown, or when the answer cites none of it', async () => {
+  const praise = /It cites every guideline/;
+  const recs = { 100: PAPERS[100] };
+  const some = pubmedStub({ recs, designCounts: { '"Randomized Controlled Trial"[pt]': { count: 1, ids: ['100'] } } });
+  const run = async (f, t) => { const e = await checkTopic('x', { fetch: f, gap: 0 }); return topicMarkdown(e, await checkAnswer(t, e, { fetch: f, gap: 0 })); };
+  assert.doesNotMatch(await run(pubmedStub({ count: 0 }), 'Some answer with no citation at all.'), praise);
+  assert.doesNotMatch(await run(pubmedStub({ count: 0, recs }), 'Surgery helps (PMID 100).'), praise);
+  assert.doesNotMatch(await run(some, 'Some answer with no citation at all.'), praise);
+  assert.match(await run(some, 'Surgery was no better (PMID 100).'), praise);
+  assert.match(readFileSync(new URL('../site/check.html', import.meta.url), 'utf8'), /a\.left_out\.length \|\| citesAllStrong\(e, a\)/);
+});
