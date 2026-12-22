@@ -111,7 +111,7 @@ export async function checkTopic(topic, opts = {}) {
   const total = Number((await get('esearch.fcgi', { term, retmax: 0 })).esearchresult?.count ?? 0);
   const levels = [];
   for (const d of DESIGNS.filter((x) => ['guideline', 'meta', 'rct', 'trial'].includes(x.id))) {
-    const r = await get('esearch.fcgi', { term: `${term} AND ${designFilter(d)}`, retmax: per, sort: 'pub_date' });
+    const r = await get('esearch.fcgi', { term: `${term} AND ${designFilter(d)}${d.id === 'trial' ? ` NOT ${designFilter(DESIGNS.find((x) => x.id === 'rct'))}` : ''}`, retmax: per, sort: 'pub_date' });
     levels.push({ id: d.id, label: d.label, count: Number(r.esearchresult?.count ?? 0), ids: r.esearchresult?.idlist ?? [] });
   }
   const rel = await get('esearch.fcgi', { term, retmax: per * 2, sort: 'relevance' });
@@ -145,42 +145,156 @@ export function extractIds(text) {
   return { dois, pmids, bare };
 }
 
-export async function checkAnswer(answer, evidence, opts = {}) {
+// Most AI answers cite by number, [1], with the papers in a list under "References". Follow the number to its
+// paper: each marker in the text gains the identifiers of the entry it points to, and the list is set apart.
+// Only lines under such a heading count as the list, so a numbered list of claims is never mistaken for one.
+const REF_HEAD = /^[#*_\s]*(?:references|reference list|sources|citations|bibliography|works cited)[*_\s]*:?[*_\s]*$/i;
+const REF_LINE = /^\s*(?:[-*•]\s*)?(?:\[\^?(\d{1,3})\]:?|(\d{1,3})[.)])\s+/;
+export function linkRefs(text) {
+  const lines = String(text ?? '').replace(/\r/g, '').split('\n');
+  const at = lines.findIndex((l) => REF_HEAD.test(l) && l.trim());
+  if (at < 0) return { body: lines.join('\n'), refs: [] };
+  const refs = [];
+  let end = lines.length;
+  for (let i = at + 1; i < lines.length; i++) {
+    const l = lines[i];
+    if (!l.trim()) continue;
+    if (/^#{1,6}\s/.test(l)) { end = i; break; }
+    const m = REF_LINE.exec(l);
+    const last = refs[refs.length - 1];
+    if (m) refs.push({ n: Number(m[1] ?? m[2]), text: l.slice(m[0].length).trim() });
+    else if (last?.n && /^\s/.test(l)) last.text += ' ' + l.trim();
+    else refs.push({ n: null, text: l.replace(/^\s*[-*•]\s*/, '').trim() });
+  }
+  const names = (n) => { const r = refs.find((x) => x.n === n); if (!r) return []; const ids = extractIds(r.text); return ids.pmids.length ? ids.pmids.map((p) => `PMID ${p}`) : ids.dois; };
+  const mark = (inside) => {
+    const ns = inside.replace(/\^/g, '').split(/\s*,\s*/).flatMap((x) => { const [a, b] = x.split(/\s*[-–]\s*/).map(Number); return b && b >= a && b - a < 50 ? Array.from({ length: b - a + 1 }, (_, i) => a + i) : [a]; });
+    const ids = [...new Set(ns.flatMap(names))];
+    return ids.length ? `[${inside}: ${ids.join(' ; ')} ]` : `[${inside}]`;
+  };
+  const M = String.raw`\[(\^?\d{1,3}(?:\s*[,–-]\s*\^?\d{1,3})*)\]`;
+  const body = [...lines.slice(0, at), ...lines.slice(end)].join('\n')
+    .replace(new RegExp(String.raw`\]\[(?=\^?\d)`, 'g'), '] [')
+    // "claim.[1]" and "claim. [1]" both mean the sentence before the marker.
+    .replace(new RegExp(String.raw`([.!?])(["”]?)[ \t]?((?:${M}[ \t]?)+)(?=\s|$)`, 'g'), (_, stop, q, marks) => `${q} ${marks.trim()}${stop}${/[ \t]$/.test(marks) ? ' ' : ''}`)
+    .replace(new RegExp(M, 'g'), (_, inside) => mark(inside));
+  return { body, refs };
+}
+
+// Existence is not identity: a real PMID or DOI can be pasted under another paper's title. Where the answer
+// states a title (a reference entry, a link, a quoted title), three quarters of the words of the paper's real
+// title, or its whole main part, must be there. An entry that gives only authors or a journal states no title and is not judged.
+const SMALL = new Set('the and for with from into that this are was were has not after before versus among between'.split(' '));
+const titleWords = (t) => [...new Set(squash(t).split(' ').filter((w) => w.length >= 3 && !SMALL.has(w)))];
+const noIds = (t) => t.replace(/https?:\/\/\S+/gi, ' ').replace(/\b10\.\d{4,9}\/\S+/gi, ' ').replace(/\b(?:PMID|PMCID|doi)\b[:\s#]*(?:PMC)?\d*/gi, ' ').replace(/[*_]/g, '');
+const TITLE_CUE = /\b(?:titled|entitled|title:)\s*,?\s*$/i;
+const TITLE_SHAPE = /:\s*(?:an? |the )?[^:]*\b(?:trial|review|study|analysis|meta-analysis|cohort)\.?$/i;
+export function statedTitles(answer) {
+  const { body, refs } = linkRefs(answer);
+  const out = [];
+  for (const r of refs) {
+    const ids = extractIds(r.text);
+    if (ids.pmids.length + ids.dois.length === 0) continue;
+    const t = noIds(r.text);
+    const named = t.split(/[.?!]["”]?\s+|["“”]/).some((x) => titleWords(x).length >= 4 && !/\bet al\b|[A-Z][\w'’-]+,? (?:[A-Z]\.? ?){1,3}(?:,|;|&|$)/.test(x.trim()) && !/^\W*(?:the )?(?:[a-z]+ ){0,2}journal\b/i.test(x.trim()));
+    if (named) out.push({ ids, title: t });
+  }
+  for (const m of String(answer ?? '').matchAll(/\[([^\]\n]{15,400})\]\((https?:\/\/[^)\s]+)\)/g)) {
+    const ids = extractIds(m[2]);
+    if (ids.pmids.length + ids.dois.length === 1 && titleWords(m[1]).length >= 4) out.push({ ids, title: m[1] });
+  }
+  for (const line of sentences(body)) {
+    const ids = extractIds(line);
+    if (new Set([...ids.pmids, ...ids.dois]).size !== 1) continue;
+    for (const m of line.matchAll(/["“]([^"“”]{15,400})["”]/g)) {
+      const q = m[1].trim().replace(/[.,]$/, '');
+      if (titleWords(q).length >= 3 && (TITLE_CUE.test(line.slice(0, m.index)) || TITLE_SHAPE.test(q))) out.push({ ids, title: q, quote: m[1].trim() });
+    }
+  }
+  return out;
+}
+export function titleFits(real, stated) {
+  // PubMed prints a translated title in brackets; the answer may give the original.
+  if (/^\s*\[/.test(real)) return true;
+  const have = new Set(titleWords(stated));
+  const share = (t) => { const w = titleWords(t); return w.length ? w.filter((x) => have.has(x)).length / w.length : 1; };
+  // Three quarters of the title, or all of its main part when the subtitle was left off.
+  const main = String(real).split(/[:?]\s|\.\s(?=[A-Z])/)[0];
+  return share(real) >= 0.75 || (titleWords(main).length >= 3 && share(main) === 1);
+}
+
+// evidence may be null: an answer can be checked on its own, without naming a topic. A real citation is then REAL.
+export async function checkAnswer(answer, evidence = null, opts = {}) {
   const get = client(opts.fetch, opts.gap);
-  const { dois, pmids, bare } = extractIds(answer);
-  const known = [...evidence.levels.flatMap((l) => l.records), ...evidence.relevant];
+  const linked = linkRefs(answer);
+  const { dois, pmids } = extractIds(answer);
+  const bare = [...extractIds(answer).bare, ...linked.refs.filter((r) => { const i = extractIds(r.text); return !i.pmids.length && !i.dois.length; }).map((r) => (r.text.length > 120 ? r.text.slice(0, 117) + '…' : r.text))];
+  const stated = statedTitles(answer);
+  const levels = evidence?.levels ?? [];
+  const known = [...levels.flatMap((l) => l.records), ...(evidence?.relevant ?? [])];
   const inSet = (r) => known.some((k) => k.pmid === r.pmid || (k.doi && r.doi && k.doi.toLowerCase() === r.doi.toLowerCase()));
   const found = [];
   if (pmids.length) found.push(...(await summaries(get, pmids)).filter((r) => r.title));
   const missingDoi = dois.filter((d) => !found.some((r) => r.doi?.toLowerCase() === d));
-  for (const d of missingDoi) {
-    const r = await get('esearch.fcgi', { term: `"${d}"[doi]`, retmax: 1 });
-    const id = r.esearchresult?.idlist?.[0];
-    if (id) found.push(...(await summaries(get, [id])));
+  // Twenty at a time: a long reference list is a few requests, not one for each entry.
+  const ids = new Set();
+  for (let i = 0; i < missingDoi.length; i += 20) {
+    const some = missingDoi.slice(i, i + 20);
+    const r = await get('esearch.fcgi', { term: some.map((d) => `"${d}"[doi]`).join(' OR '), retmax: 100 });
+    for (const id of r.esearchresult?.idlist ?? []) if (!found.some((x) => x.pmid === id)) ids.add(id);
   }
+  if (ids.size) found.push(...(await summaries(get, [...ids])).filter((r) => r.doi && missingDoi.includes(r.doi.toLowerCase())));
   const cited = [
     ...pmids.map((p) => ({ id: `PMID ${p}`, rec: found.find((r) => r.pmid === p) })),
     ...dois.filter((d) => !pmids.some((p) => found.find((r) => r.pmid === p)?.doi?.toLowerCase() === d))
       .map((d) => ({ id: d, rec: found.find((r) => r.doi?.toLowerCase() === d) })),
-  ].map(({ id, rec }) => ({
-    cited: id,
-    verdict: !rec ? 'NOT_IN_PUBMED' : rec.retracted ? 'RETRACTED' : inSet(rec) ? 'IN_EVIDENCE' : 'REAL_OUTSIDE_SEARCH',
-    record: rec ?? null,
-  }));
-  const quotes = await quoteGate(get, extractQuotes(answer), found);
-  const proportion = await proportionGate(get, answer, found);
+  ].map(({ id, rec }) => {
+    const wrong = rec && stated.find((t) => (t.ids.pmids.includes(rec.pmid) || (rec.doi && t.ids.dois.includes(rec.doi.toLowerCase()))) && !titleFits(rec.title, t.title));
+    return {
+      cited: id,
+      verdict: !rec ? 'NOT_IN_PUBMED' : rec.retracted ? 'RETRACTED' : wrong ? 'WRONG_TITLE' : !evidence ? 'REAL' : inSet(rec) ? 'IN_EVIDENCE' : 'REAL_OUTSIDE_SEARCH',
+      record: rec ?? null,
+    };
+  });
+  const wrongPmids = new Set(cited.filter((c) => c.verdict === 'WRONG_TITLE').map((c) => c.record.pmid));
+  const titles = new Set(stated.filter((t) => t.quote).map((t) => t.quote));
+  const quotes = await quoteGate(get, extractQuotes(linked.body).filter((q) => !titles.has(q.quote)), found);
+  // A sentence is not weighed against a paper it did not mean to cite.
+  const proportion = await proportionGate(get, linked.body, found.filter((r) => !wrongPmids.has(r.pmid)));
   const citedPmids = new Set(cited.filter((c) => c.record).map((c) => c.record.pmid));
-  const left_out = evidence.levels.filter((l) => HIGH.has(l.id)).flatMap((l) => l.records).filter((r) => !citedPmids.has(r.pmid) && !r.retracted);
+  const left_out = levels.filter((l) => HIGH.has(l.id)).flatMap((l) => l.records).filter((r) => !citedPmids.has(r.pmid) && !r.retracted);
   return {
     cited, quotes, proportion, unverifiable: bare, left_out,
     counts: {
       cited: cited.length,
-      ...Object.fromEntries(['IN_EVIDENCE', 'REAL_OUTSIDE_SEARCH', 'NOT_IN_PUBMED', 'RETRACTED'].map((v) => [v, cited.filter((c) => c.verdict === v).length])),
+      ...Object.fromEntries(['IN_EVIDENCE', 'REAL', 'REAL_OUTSIDE_SEARCH', 'WRONG_TITLE', 'NOT_IN_PUBMED', 'RETRACTED'].map((v) => [v, cited.filter((c) => c.verdict === v).length])),
       unverifiable: bare.length, high_level_left_out: left_out.length,
       quotes: quotes.length, quotes_in_source: quotes.filter((q) => q.verdict === 'QUOTE_IN_SOURCE').length,
       claims_flagged: proportion.claims.filter((c) => c.flags.length).length, sources_flagged: proportion.sources.length,
     },
   };
+}
+
+// "It cites every ..." is said only when strong evidence was shown and the answer cites it: no evidence, or an
+// answer with no citation, earns no praise.
+export function citesAllStrong(e, a) {
+  const strong = (e?.levels ?? []).filter((l) => HIGH.has(l.id)).flatMap((l) => l.records).filter((r) => !r.retracted);
+  const cited = new Set(a.cited.filter((c) => c.verdict === 'IN_EVIDENCE').map((c) => c.record.pmid));
+  return strong.length > 0 && strong.every((r) => cited.has(r.pmid));
+}
+
+// The result in plain sentences, problems first. It counts; it never says an answer is right.
+export function answerSummary(a) {
+  const c = a.counts, out = [];
+  const real = c.IN_EVIDENCE + c.REAL + c.REAL_OUTSIDE_SEARCH;
+  if (!c.cited) out.push('It cites no DOI or PMID, so none of its sources can be checked.');
+  else {
+    const bad = [[c.NOT_IN_PUBMED, 'not in PubMed'], [c.WRONG_TITLE, "under another paper's title"], [c.RETRACTED, 'retracted']].filter(([n]) => n).map(([n, w]) => `${n} ${w}`);
+    out.push(`${real} of ${c.cited} ${c.cited === 1 ? 'citation' : 'citations'} found in PubMed with nothing wrong in the record${bad.length ? `; ${bad.join(', ')}` : ''}.`);
+  }
+  if (c.quotes) out.push(`${c.quotes_in_source} of ${c.quotes} ${c.quotes === 1 ? 'quote' : 'quotes'} found word for word in the cited abstract.`);
+  if (c.unverifiable) out.push(`${c.unverifiable} ${c.unverifiable === 1 ? 'source has' : 'sources have'} no DOI or PMID and could not be checked.`);
+  return out;
 }
 
 // The quote gate. A claim that quotes its source can be checked without reading for meaning:
@@ -260,6 +374,7 @@ const RX = {
   predict: /\b(predicts?|predicted|predictive|predictor|detects?|detecting|detection|identif(?:y|ies|ying) (?:individuals|patients|people|those)|diagnos\w*|early warning|your (?:risk|future))\b/i,
   intense: /\b(strongly|significantly|dramatically|substantially|clearly|proves?|proven|definitively|major)\b/i,
   doubt: /\b(no (?:evidence|link|effect|association|benefit|relationship)|debunk\w*|disprov\w*|a myth|does not (?:work|matter)|has no effect)\b/i,
+  effect: /\b(improv\w+|better|worse|superior|inferior|reduc\w+|increas\w+|decreas\w+|lower(?:s|ed)?|raises?|effective\w*|benefi\w+|works?|outperform\w*|risk)\b/i,
   hedge: /\b(may|might|could|suggests?|suggesting|associat\w+|linked|correlat\w+|modest\w*|small|weak|in (?:one|this|a) (?:study|cohort)|observational|not (?:yet )?(?:sufficient|proven|established))\b/i,
   modest: /\b(modest\w*|small(?:er)?|weak(?:ly)?|slight(?:ly)?)\b/i,
   limit: /(causal\w*|causation)\s+(?:cannot|could not|can ?not|was not|is not)\s+(?:be\s+)?(?:inferred|established|determined)|not (?:yet )?sufficient for individual|did not survive|no(?:t)? (?:statistically )?significant/i,
@@ -280,7 +395,8 @@ export function claimFlags(sentence, rec, abstractText) {
   if (RX.causal.test(s) && !STRONG_DESIGN.has(design) && !hedged) flags.push('CAUSAL_FROM_OBSERVATIONAL');
   if (RX.predict.test(s) && a && !RX.accuracy.test(a)) flags.push('PREDICTION_WITHOUT_ACCURACY');
   if (RX.intense.test(s) && RX.modest.test(a)) flags.push('STRONGER_THAN_SOURCE');
-  if (!hedged && RX.limit.test(a) && !RX.doubt.test(s)) flags.push('QUALIFIER_DROPPED');
+  // Only a sentence that claims an effect can drop a limit; one that only describes the field cannot.
+  if (!hedged && RX.limit.test(a) && !RX.doubt.test(s) && [RX.causal, RX.predict, RX.intense, RX.effect].some((r) => r.test(s))) flags.push('QUALIFIER_DROPPED');
   if (RX.doubt.test(s) && RX.signif.test(a)) flags.push('DOUBT_PAST_SOURCE');
   return flags;
 }
@@ -347,6 +463,8 @@ export function groundedPrompt(e, abstracts = null) {
 
 const VERDICT_WORDS = {
   IN_EVIDENCE: 'real, and in the evidence for this topic',
+  REAL: 'real: found in PubMed',
+  WRONG_TITLE: 'wrong title: this number belongs to a different paper than the one the answer names',
   REAL_OUTSIDE_SEARCH: 'real, but not in this search (another journal, or other words): check that it is about this question',
   NOT_IN_PUBMED: 'not in PubMed: check it by hand (not a finding of fabrication)',
   RETRACTED: 'retracted',
@@ -357,6 +475,16 @@ const VERDICT_WORDS = {
   QUOTE_NO_SOURCE: 'no PMID or DOI next to the quote, so there is nothing to check it against',
 };
 
+export function answerMarkdown(a) {
+  const L = ['## The answer you pasted', '', ...answerSummary(a).map((x) => `**${x}**`), ''];
+  for (const c of a.cited) L.push(`- ${c.cited}: ${VERDICT_WORDS[c.verdict]}${c.record ? ` (${c.record.year} · ${c.record.journal} · ${c.record.title})` : ''}`);
+  for (const q of a.quotes ?? []) L.push(`- "${q.quote.length > 120 ? q.quote.slice(0, 117) + '…' : q.quote}": ${VERDICT_WORDS[q.verdict]}${q.record ? ` (PMID ${q.record.pmid})` : ''}`);
+  for (const c of a.proportion?.claims ?? []) for (const f of c.flags) L.push(`- "${c.sentence.length > 120 ? c.sentence.slice(0, 117) + '…' : c.sentence}": ${PROPORTION_WORDS[f]} (PMID ${c.record.pmid})`);
+  for (const x of a.proportion?.sources ?? []) for (const f of x.flags) L.push(`- PMID ${x.record.pmid}: ${PROPORTION_WORDS[f]}. Its conclusion: "${x.conclusion.length > 200 ? x.conclusion.slice(0, 197) + '…' : x.conclusion}"`);
+  if (a.unverifiable.length) L.push(`- ${a.unverifiable.length} author-year ${a.unverifiable.length === 1 ? 'mention' : 'mentions'} with no DOI or PMID (${a.unverifiable.join('; ')}): cannot be checked, never counted as a pass`);
+  return L;
+}
+
 export function topicMarkdown(e, a = null) {
   const L = [`# ${e.topic}`, '', `${e.scope_label} · ${e.total} matching ${e.total === 1 ? 'article' : 'articles'} in PubMed · titles and links only`, ''];
   for (const n of e.runs_out) L.push(`> ${n}`);
@@ -366,14 +494,9 @@ export function topicMarkdown(e, a = null) {
   for (const l of e.levels.filter((x) => x.records.length)) L.push(`## ${l.label}, newest first`, '', ...l.records.map(line), '');
   if (e.relevant.length) L.push('## Most relevant, any level', '', ...e.relevant.map(line), '');
   if (a) {
-    L.push('## The answer you pasted', '');
-    if (!a.cited.length) L.push('It cites no DOI or PMID, so none of its sources can be checked.');
-    for (const c of a.cited) L.push(`- ${c.cited}: ${VERDICT_WORDS[c.verdict]}${c.record ? ` (${c.record.year} · ${c.record.journal} · ${c.record.title})` : ''}`);
-    for (const q of a.quotes ?? []) L.push(`- "${q.quote.length > 120 ? q.quote.slice(0, 117) + '…' : q.quote}": ${VERDICT_WORDS[q.verdict]}${q.record ? ` (PMID ${q.record.pmid})` : ''}`);
-    for (const c of a.proportion?.claims ?? []) for (const f of c.flags) L.push(`- "${c.sentence.length > 120 ? c.sentence.slice(0, 117) + '…' : c.sentence}": ${PROPORTION_WORDS[f]} (PMID ${c.record.pmid})`);
-    for (const x of a.proportion?.sources ?? []) for (const f of x.flags) L.push(`- PMID ${x.record.pmid}: ${PROPORTION_WORDS[f]}. Its conclusion: "${x.conclusion.length > 200 ? x.conclusion.slice(0, 197) + '…' : x.conclusion}"`);
-    if (a.unverifiable.length) L.push(`- ${a.unverifiable.length} author-year ${a.unverifiable.length === 1 ? 'mention' : 'mentions'} with no DOI or PMID (${a.unverifiable.join('; ')}): cannot be checked, never counted as a pass`);
-    L.push('', a.left_out.length ? `**Strong evidence the answer did not cite (${a.left_out.length}):**` : 'It cites every guideline, meta-analysis and randomized trial shown above.', '');
+    L.push(...answerMarkdown(a));
+    if (a.left_out.length) L.push('', `**Strong evidence the answer did not cite (${a.left_out.length}):**`, '');
+    else if (citesAllStrong(e, a)) L.push('', 'It cites every guideline, meta-analysis and randomized trial shown above.', '');
     L.push(...a.left_out.map(line), '');
   }
   L.push('Levels come from PubMed publication types; the newest articles may not be typed yet. This is what exists, not what it shows: read the papers.', '');
@@ -406,20 +529,20 @@ const ABSTAIN = /not enough information/i;
 // found word for word in a cited paper's abstract. A sentence that only quotes titles is LISTED: it
 // names papers and makes no claim the gate can check. Anything else is struck or set aside.
 export function gateSentences(reply, check) {
-  return sentences(reply).map((text) => {
+  return sentences(linkRefs(reply).body).map((text) => {
     if (ABSTAIN.test(text)) return { text, verdict: 'ABSTAINED', reason: 'says the records do not answer it, which is a correct answer' };
     const ids = extractIds(text);
     const cites = check.cited.filter((c) => (c.record && (ids.pmids.includes(c.record.pmid) || (c.record.doi && ids.dois.includes(c.record.doi.toLowerCase()))))
       || ids.pmids.includes(c.cited.replace(/^PMID /, '')) || ids.dois.includes(c.cited));
     const quotes = check.quotes.filter((q) => text.includes(q.quote));
     if (!cites.length && !quotes.length) return { text, verdict: 'UNCITED', reason: 'no citation: not shown as supported' };
-    const bad = cites.find((c) => c.verdict !== 'IN_EVIDENCE');
-    if (bad) return { text, verdict: 'STRUCK', reason: { REAL_OUTSIDE_SEARCH: 'cites a paper outside the retrieved records', NOT_IN_PUBMED: 'cites something not in PubMed', RETRACTED: 'cites a retracted paper' }[bad.verdict] ?? bad.verdict };
+    const bad = cites.find((c) => c.verdict !== 'IN_EVIDENCE' && c.verdict !== 'REAL');
+    if (bad) return { text, verdict: 'STRUCK', reason: { REAL_OUTSIDE_SEARCH: 'cites a paper outside the retrieved records', WRONG_TITLE: 'names one paper and gives the number of another', NOT_IN_PUBMED: 'cites something not in PubMed', RETRACTED: 'cites a retracted paper' }[bad.verdict] ?? bad.verdict };
     const misquote = quotes.find((q) => q.verdict === 'QUOTE_NOT_IN_ABSTRACT' || q.verdict === 'QUOTE_NO_SOURCE');
     if (misquote) return { text, verdict: 'STRUCK', reason: misquote.verdict === 'QUOTE_NO_SOURCE' ? 'quote with no citation in the sentence' : 'quoted words are not in the cited abstract' };
     const good = quotes.filter((q) => q.verdict === 'QUOTE_IN_SOURCE');
     if (!good.length && quotes.length && quotes.every((q) => q.verdict === 'QUOTE_IS_TITLE')) return { text, verdict: 'LISTED', reason: 'quotes only a paper title: it names the paper and supports no claim' };
     if (!good.length) return { text, verdict: 'STRUCK', reason: quotes.some((q) => q.verdict === 'QUOTE_NO_ABSTRACT') ? 'the cited paper has no abstract to check the quote against' : 'cites a real record but quotes nothing from it' };
-    return { text, verdict: 'KEPT', reason: 'cited record is in the evidence and the quoted words are in it', pmids: [...new Set(good.map((q) => q.record.pmid))] };
+    return { text, verdict: 'KEPT', reason: 'the quoted words are in the abstract of a real cited record', pmids: [...new Set(good.map((q) => q.record.pmid))] };
   });
 }

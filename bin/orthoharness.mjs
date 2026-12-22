@@ -9,7 +9,7 @@ import { runCase, gradeCase, summarize } from '../src/run.mjs';
 import { markdown, compare } from '../src/report.mjs';
 import { delta } from '../src/delta.mjs';
 import { screenRefs, refsMarkdown } from '../src/refs.mjs';
-import { checkTopic, checkAnswer, topicMarkdown, groundedPrompt, fetchAbstracts, SCOPES } from '../src/topic.mjs';
+import { checkTopic, checkAnswer, topicMarkdown, answerMarkdown, groundedPrompt, fetchAbstracts, SCOPES } from '../src/topic.mjs';
 import { ask, askMarkdown } from '../src/ask.mjs';
 import { screenCase, readyForPanel, packetHtml, tally, tallyMarkdown, toReplay } from '../src/panel.mjs';
 
@@ -38,6 +38,7 @@ const USAGE = `orthoharness <command>
       --answer <file>          check an AI's answer: every DOI/PMID it cites, every quote against that paper's abstract,
                                and the strong evidence it left out
       --prompt                 print the grounded prompt instead: cite only these records (with their abstracts), quote each claim's words
+  check <answer.txt> [--json]    check an AI's answer on its own, no topic needed: every DOI, PMID, stated title and quote
   ask "<question>" [--scope jbjs|ortho|all] [--since YYYY] [--json] [--out <file>]
       retrieve the record, ask a model with the grounded prompt, gate every sentence, keep only what survives,
       and write a receipt (reads ORTHOHARNESS_BASE_URL, ORTHOHARNESS_MODEL, ORTHOHARNESS_API_KEY; the key is never recorded;
@@ -135,6 +136,12 @@ async function main() {
     const text = flags.json ? JSON.stringify({ receipt: r.receipt, gated: r.gated, reply: r.reply, prompt: r.prompt }, null, 2) + '\n' : askMarkdown(r);
     if (flags.out) writeFileSync(flags.out, text);
     process.stdout.write(text);
+    return;
+  }
+  if (cmd === 'check') {
+    if (!pos[0]) { process.stdout.write(USAGE); process.exit(1); }
+    const a = await checkAnswer(readFileSync(pos[0], 'utf8'));
+    process.stdout.write(flags.json ? JSON.stringify(a, null, 2) + '\n' : answerMarkdown(a).join('\n') + '\n');
     return;
   }
   if (cmd === 'topic') {
