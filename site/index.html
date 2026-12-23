@@ -16,6 +16,7 @@
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebPage","name":"Check an orthopaedic AI answer against the published evidence","url":"https://orthoharness.com/","description":"For orthopaedic surgeons, researchers and device or AI teams: check an AI answer's citations and quotes against the published orthopaedic evidence. The name and tool are available to acquire or license (non-exclusive).","relatedLink":["https://decisionindex.com/ortho","https://solvinghealth.com/partners#orthoharness"],"publisher":{"@type":"Organization","name":"SolvingHealth","url":"https://solvinghealth.com"}}</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500;600&family=Source+Serif+4:ital,wght@0,400;1,400&display=swap" rel="stylesheet">
+<!-- from check.html: style -->
 <style>
 :root{--bg:#0a1220;--low:#0d1729;--card:#111d33;--line:#1f2d45;--text:#eef2f8;--mute:#a7b3c6;--dim:#7d8aa0;--mint:#10b981;--mint2:#34d399;--amber:#f59e0b;--serif:"Source Serif 4",Georgia,serif;--mono:"JetBrains Mono",ui-monospace,monospace}
 @media (prefers-color-scheme: light){:root:not([data-theme="dark"]){--bg:#fbfaf7;--low:#f3f1ec;--card:#ffffff;--line:#e3ded4;--text:#141821;--mute:#4a5160;--dim:#6b7180;--mint:#047857;--mint2:#047857;--amber:#b45309}}
@@ -26,19 +27,10 @@ a{color:var(--mint2)}
 .w{max-width:1080px;margin:0 auto;padding:0 20px}
 header.top{border-bottom:1px solid var(--line)}
 header.top .w{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;min-height:60px;gap:12px}
-.brand{font:600 15px/1 var(--mono);color:var(--text);text-decoration:none;letter-spacing:.02em}
+.brand{overflow-wrap:anywhere;font:600 15px/1 var(--mono);color:var(--text);text-decoration:none;letter-spacing:.02em}
 .nav{display:flex;gap:4px;flex-wrap:wrap}
 .nav a{display:inline-flex;align-items:center;min-height:44px;padding:0 10px;font:500 12px/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--mute);text-decoration:none}
 .hero{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:48px;align-items:center}
-.hx{margin:0;position:relative;aspect-ratio:1;max-width:420px;width:100%;justify-self:end;border:1px solid var(--line);border-radius:6px;background:var(--card);background-image:linear-gradient(var(--line) 1px,transparent 1px),linear-gradient(90deg,var(--line) 1px,transparent 1px);background-size:28px 28px;background-position:-1px -1px}
-.hx::before{content:"";position:absolute;inset:0;background:radial-gradient(circle at 50% 50%,transparent 20%,var(--card) 78%);border-radius:6px}
-.hx svg{position:absolute;inset:0;width:100%;height:100%}
-.hx svg line{stroke:var(--mint);stroke-opacity:.45;stroke-width:1;stroke-dasharray:3 4}
-.hx .m,.hx .t{position:absolute;transform:translate(-50%,-50%);font:600 11px/1 var(--mono);letter-spacing:.12em;text-transform:uppercase;white-space:nowrap}
-.hx .m{left:50%;top:50%;padding:30px 26px;border:1px solid var(--mint);color:var(--mint2);background:var(--bg);border-radius:4px}
-.hx .t{padding:8px 10px;border:1px solid var(--line);background:var(--bg);color:var(--text);border-radius:3px}
-.hx .t::before{content:"";display:inline-block;width:6px;height:6px;margin-right:7px;border-radius:50%;background:var(--mint);vertical-align:1px}
-@media (max-width:860px){.hero{grid-template-columns:1fr;gap:32px}.hx{justify-self:start;max-width:320px}}
 section{padding:72px 0;border-bottom:1px solid var(--line)}
 section.low{background:var(--low)}
 .k{margin:0 0 14px;font:600 11px/1.4 var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--mint2)}
@@ -70,7 +62,6 @@ pre{margin:14px 0 22px;padding:16px;background:#050b15;color:#c7f9e3;border:1px 
 .pull{margin:36px 0 0;padding-left:18px;border-left:3px solid var(--amber);font:italic 400 clamp(22px,2.6vw,30px)/1.35 var(--serif);color:var(--text);max-width:860px}
 footer{padding:40px 0 calc(40px + env(safe-area-inset-bottom));font-size:14px;color:var(--dim)}
 footer p{max-width:none}
-footer,.w p,h1,h2,h3,.btn{overflow-wrap:anywhere}
 @media (max-width:860px){
  section{padding:52px 0}
  .rh{display:none}
@@ -88,9 +79,54 @@ footer,.w p,h1,h2,h3,.btn{overflow-wrap:anywhere}
 .sup b{display:block;font:600 14px/1.3 var(--mono);color:var(--text);margin-bottom:6px}
 .sup span{display:block;font-size:14px;line-height:1.5;color:var(--mute)}
 @media (max-width:860px){.sup{grid-template-columns:1fr}}
-@media (prefers-color-scheme: light){:root:not([data-theme="dark"]) .btn.p{color:#fff}}
+
+form{display:grid;gap:14px;max-width:820px}
+label{font:600 11px/1.4 var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--mint2)}
+input[type=text],textarea,select{width:100%;padding:14px 16px;background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:3px;font:400 17px/1.5 Inter,system-ui,sans-serif}
+textarea{min-height:120px;resize:vertical}
+input:focus,textarea:focus,select:focus,.btn:focus{outline:2px solid var(--mint2);outline-offset:2px}
+.row2{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:14px}
+@media (max-width:640px){.row2{grid-template-columns:minmax(0,3fr) minmax(0,2fr);align-items:end}section.job{padding-top:20px}section.job h1{font-size:34px;margin-bottom:12px}section.job p.lead{font-size:16px;line-height:1.5;margin-bottom:14px}section.job form{gap:10px}section.job textarea{min-height:84px}section.job input[type=text],section.job textarea,section.job select{padding:10px 12px}}
+button.btn{cursor:pointer}
+.note{font-size:14px;color:var(--dim);margin:0}
+#out{margin-top:36px}
+.lv{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);margin:18px 0}
+.lv div{background:var(--card);padding:16px}
+.lv b{display:block;font:400 34px/1 var(--serif);font-variant-numeric:tabular-nums}
+.lv span{font:500 11px/1.4 var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--mute)}
+footer a,footer p,.note,h1,h2,h3,ul.recs li,.sum,.btn{overflow-wrap:anywhere}
+@media (max-width:22em){.row2,.lv{grid-template-columns:minmax(0,1fr)!important}}
+@media (max-width:640px){.lv{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.ro{margin:18px 0;padding:14px 16px;border-left:3px solid var(--amber);background:var(--card);color:var(--text);max-width:820px}
+ul.recs{list-style:none;padding:0;margin:8px 0 26px;max-width:860px}
+ul.recs li{padding:12px 0;border-bottom:1px solid var(--line)}
+ul.recs a{color:var(--text);text-decoration-line:underline;text-decoration-color:var(--dim);text-underline-offset:3px}
+ul.recs a:hover{color:var(--mint2)}
+.meta{display:block;font:500 12px/1.5 var(--mono);color:var(--dim)}
+.v{display:inline-block;margin-right:8px;padding:2px 8px;border-radius:2px;font:600 11px/1.6 var(--mono);letter-spacing:.06em;text-transform:uppercase}
+.v.ok{background:var(--mint);color:#04130d}
+.v.bad{background:#b91c1c;color:#fff}
+.v.none{background:transparent;color:var(--mute);border:1px solid var(--dim)}
+.why{display:block;font-size:15px;color:var(--mute)}
+.sum{margin:0 0 8px;color:var(--text);font-size:19px}
+details{margin:18px 0;border-top:1px solid var(--line);max-width:860px}
+summary{padding:12px 0;min-height:44px;cursor:pointer;color:var(--text)}
+#out h2:focus{outline:none}
+.ponly{display:none}
+#out.old,#out.old + .after{opacity:.55}
+.btn[hidden]{display:none}
+#say:not(:empty){margin-top:12px}
+#say.vh{position:absolute;width:1px;height:1px;margin:0;overflow:hidden;clip-path:inset(50%)}
+h3{font:400 24px/1.25 var(--serif);margin:28px 0 6px}
+.after{display:none}
+#out:has(h2) + .after{display:block}
+.after{margin-top:28px;padding:18px 20px;border-left:3px solid var(--mint);background:var(--card)}
+.after h2{margin:0 0 8px}
+@media print{:root,:root:not([data-theme="dark"]){--bg:#fff;--low:#fff;--card:#fff;--line:#999;--text:#000;--mute:#222;--dim:#333;--mint:#fff;--mint2:#000;--amber:#000}main > :not(section:has(#out)),body > :not(main),section:has(#out) .w > :not(#out),.noprint{display:none!important}section:has(#out){padding:0;border:0}.ponly{display:block}.v,.v.ok,.v.bad{background:#fff!important;color:#000!important;border:1px solid #000}}
+@media (prefers-color-scheme: light){:root:not([data-theme="dark"]) .btn.p,:root:not([data-theme="dark"]) .v.ok{color:#fff}}
 </style>
-<style>.handoff{padding:96px 0}.handoff .btn.p{font-size:15px;min-height:56px;padding:0 28px}.handoff p.partner{margin-top:40px;font-size:15px;color:var(--dim)}.handoff p.try{margin-top:20px;font-size:15px;color:var(--dim)}.handoff p.try a{display:inline-block;padding:10px 0;color:var(--text)}</style>
+<!-- end style -->
+<style>#more{border-top:0;margin:0}#more>*+*{margin-top:12px}#more summary{padding:10px 0;color:var(--mute)}.try{font-size:15px}.try a{display:inline-block;padding:10px 0;color:var(--text)}</style>
 </head>
 <body>
 <header class="top"><div class="w">
@@ -98,17 +134,168 @@ footer,.w p,h1,h2,h3,.btn{overflow-wrap:anywhere}
   <nav class="nav" aria-label="Sections"><a href="/check">Check an answer</a><a href="https://github.com/blainomd/orthoharness#readme">Run it</a><a href="https://github.com/blainomd/orthoharness">GitHub</a></nav>
 </div></header>
 <main>
-<section class="handoff"><div class="w">
-  <h1>Check an orthopaedic AI answer against the published evidence.</h1>
-  <p class="lead">For orthopaedic surgeons, researchers and AI teams: an AI answer can cite a paper that says something else, or one that does not exist. Paste the answer and every citation and quote is checked against PubMed.</p>
-  <div class="btns"><a class="btn p" data-step="start" href="/check">Check an answer</a></div>
-  <p class="try">Or open one already run: <a href="/check?q=anterior+cruciate+ligament+reconstruction">ACL reconstruction</a> · <a href="/check?q=rotator+cuff+repair">rotator cuff repair</a> · <a href="/check?q=platelet-rich+plasma+knee+osteoarthritis">platelet-rich plasma for knee arthritis</a></p>
+<section class="job"><div class="w">
+  <h1>Are the papers in that AI answer <em>real</em>?</h1>
+  <p class="lead">Check an orthopaedic AI answer against the published evidence. Paste it here, and each citation and quote is checked against PubMed.</p>
+  <!-- from check.html: tool -->
+<form id="f">
+    <div><label for="answer">The AI answer</label><textarea id="answer" name="answer" placeholder="Paste all of it, with its reference list. DOIs and PMIDs are checked."></textarea></div>
+    <details id="more"><summary>Add a topic, or search one</summary>
+    <div><label for="topic">Topic (optional with an answer)</label><input type="text" id="topic" name="topic" maxlength="300" placeholder="e.g. platelet-rich plasma knee osteoarthritis"></div>
+    <div class="row2">
+      <div><label for="scope">Where to look</label><select id="scope" name="scope"><option value="jbjs">Every JBJS journal</option><option value="ortho">Orthopaedic journals</option><option value="all">All of PubMed</option></select></div>
+      <div><label for="since">Published since</label><input type="text" id="since" name="since" inputmode="numeric" maxlength="4" placeholder="any year"></div>
+    </div>
+    </details>
+    <p class="note">Never type patient information. PubMed gets your topic and each reference’s number, title or journal place, as if you searched there. The rest stays in your browser.</p>
+    <div class="btns"><button class="btn p" id="go" type="submit">Check</button><button class="btn" id="sample" type="button">Try a sample</button><button class="btn" id="stop" type="button" hidden>Stop</button></div>
+  </form>
+  <p id="say" class="note" role="status"></p>
+  <p id="old" class="ro" role="status" hidden></p>
+  <div id="out"></div>
+  <div class="after">
+    <h2>Done.</h2>
+    <p id="done"></p>
+    <p>Print it or save it as a PDF to keep or bring to a journal club. Nothing was stored here.</p>
+    <div class="btns"><button type="button" class="btn p" id="print">Print or save as PDF</button><button type="button" class="btn" id="share">Copy a link to this topic</button></div>
+    <p class="opt">For your patients: <a id="to-gate" data-step="next" data-handoff="harnesshealth_ai" href="https://harnesshealth.ai/provider#hand">hand them Harness Health's check</a>, where a person checks an AI summary of their own note against the original, by fixed rules, with nothing sent.</p>
+  </div>
 </div></section>
+<!-- end tool -->
+<section><div class="w">
+  <p class="try">Topics already set up to run: <a href="/check?q=anterior+cruciate+ligament+reconstruction">ACL reconstruction</a> · <a href="/check?q=rotator+cuff+repair">rotator cuff repair</a> · <a href="/check?q=platelet-rich+plasma+knee+osteoarthritis">platelet-rich plasma for knee arthritis</a> · <a data-step="start" href="/check">the full form</a></p>
+</div></section>
+<!-- from check.html: limits -->
+<section class="low"><div class="w">
+  <p class="k">What this is, and is not</p>
+  <p><strong>Checked:</strong> that each DOI and PMID is in PubMed, that it belongs to the title the answer gives, and that quoted words, numbers and signs are in that paper&apos;s abstract. A number beside a different author or year is flagged. A reference with no number is looked up by its title, or by its journal, year, volume and page. By fixed rules in open code. No AI writes or judges anything here.</p>
+  <p><strong>Not checked:</strong> whether a real paper supports the claim, anything only in the full text, web links, and sources named only in passing, such as (Smith, 2019). Those are listed. A topic search shows titles PubMed lists, sorted by its own publication types. The newest may not be typed yet.</p>
+  <p><strong>A flag is a reason to look, not a finding.</strong> A person still reads the paper. <a href="https://github.com/blainomd/orthoharness#how-the-check-works" target="_blank" rel="noopener">How each rule works</a>.</p>
+</div></section>
+<!-- end limits -->
 </main>
 <footer><div class="w">
   <p>Device and AI makers: the name and tool are available to license (non-exclusive). <a data-step="partner" href="https://solvinghealth.com/partners#orthoharness">See the offer</a></p>
   <p>orthoharness · Apache-2.0 · <a href="https://github.com/blainomd/orthoharness">github.com/blainomd/orthoharness</a> · For AI agents: <a href="/llms.txt">llms.txt</a> · <a href="/.well-known/agent.json">agent.json</a></p>
 </div></footer>
+<!-- from check.html: script -->
+<script type="module">
+import { checkTopic, checkAnswer, answerView, doneLine, leftOutTitle, citesAllStrong, groundedPrompt, fetchAbstracts, personDetails, mayBePerson, yearProblem } from '/topic.mjs?v=66834ca0aff0';
+const $ = (s) => document.querySelector(s);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const out = $('#out'), go = $('#go'), stop = $('#stop'), say = $('#say');
+const link = (text, url) => { const a = el('a', null, text); a.href = url; a.target = '_blank'; a.rel = 'noopener'; return a; };
+function list(recs) {
+  const ul = el('ul', 'recs');
+  for (const r of recs) { const li = el('li'); li.append(link(r.title + (r.retracted ? ' (RETRACTED)' : ''), r.url), el('span', 'meta', [r.year ?? '–', r.journal, r.doi ? 'doi ' + r.doi : null].filter(Boolean).join(' · '))); ul.append(li); }
+  return ul;
+}
+function rows(rs) {
+  const ul = el('ul', 'recs');
+  for (const r of rs) { const li = el('li'); li.append(el('span', 'v ' + r.tone, r.tag), el('span', null, r.text)); if (r.link) li.append(document.createElement('br'), link(r.link.text, r.link.url)); if (r.more) { const m = el('span', 'why'); m.append(link(r.more.text, r.more.url)); li.append(m); } if (r.meta) li.append(el('span', 'meta', r.meta)); if (r.say) li.append(el('span', 'why', r.say)); ul.append(li); }
+  return ul;
+}
+function fold(title, ...kids) { const d = el('details'); d.append(el('summary', null, title), ...kids); return d; }
+function answerPart(a, answer, e) {
+  const v = answerView(a, answer), box = [el('h2', null, 'The answer you pasted')];
+  box[0].tabIndex = -1;
+  box.push(...v.summary.map((t) => el('p', 'sum', t)));
+  if (a.abstracts_failed) box.push(el('p', 'ro', 'PubMed did not send the abstracts, so the quotes could not be checked just now. Try again.'));
+  for (const g of v.groups) box.push(el('h3', null, g.title), rows(g.rows));
+  if (v.no_quotes) box.push(el('p', 'note', v.no_quotes));
+  if (v.sentences.length) box.push(fold('Sentence by sentence', el('p', 'meta', 'Quote found means the words are in the abstract, not that the sentence is right.'), rows(v.sentences)));
+  if (v.words.any) box.push(fold('Does it say more than its papers?', el('p', 'meta', v.words.note), rows(v.words.rows)));
+  if (e && a.left_out.length) box.push(fold(leftOutTitle(e, a), list(a.left_out)));
+  else if (e && citesAllStrong(e, a)) box.push(el('p', 'note', 'It cites every guideline, meta-analysis and randomized trial shown below.'));
+  return box;
+}
+function topicPart(e) {
+  const box = [el('h2', null, e.total.toLocaleString() + ' matching ' + (e.total === 1 ? 'article' : 'articles')), el('p', 'note', e.scope_label + ' · PubMed · titles and links only')];
+  box[0].tabIndex = -1;
+  for (const n of e.runs_out) box.push(el('p', 'ro', n));
+  const lv = el('div', 'lv');
+  for (const l of e.levels) { const d = el('div'); d.append(el('b', null, String(l.count)), el('span', null, l.label)); lv.append(d); }
+  box.push(lv);
+  for (const l of e.levels.filter((x) => x.records.length)) box.push(el('h3', null, l.label + ', newest first'), list(l.records));
+  if (e.relevant.length) box.push(el('h3', null, 'Most relevant, any level'), list(e.relevant));
+  if (!e.total) return box;
+  const cp = el('button', 'btn', 'Copy the grounded prompt'); cp.type = 'button';
+  const pre = el('pre'); pre.hidden = true;
+  cp.addEventListener('click', async () => {
+    cp.disabled = true; cp.textContent = 'Fetching the abstracts\u2026';
+    let gp;
+    try { gp = groundedPrompt(e, await fetchAbstracts(e)); } catch { cp.disabled = false; cp.textContent = 'PubMed did not answer: try again'; return; }
+    pre.textContent = gp; cp.disabled = false;
+    try { await navigator.clipboard.writeText(gp); cp.textContent = 'Copied'; } catch { cp.textContent = 'Select and copy the prompt below'; pre.hidden = false; }
+  });
+  const b = el('div', 'ro noprint');
+  b.append(el('p', null, 'Ask any AI with this prompt. It holds the records above with their abstracts, so the AI can quote them and may cite nothing else. Then paste its answer here.'), cp, pre);
+  box.push(b);
+  return box;
+}
+// Written for this page. One paper is cited rightly, one real number has another author beside it, one number is invented.
+const SAMPLE = 'Sample answer: for a torn meniscus in a knee with arthritis, surgery was no better than physical therapy at six months (Katz et al., 2013; PMID 23506518). Harlow et al. (2019) found that surgery helps most adults (PMID 24369076). A later trial agreed (PMID 99999999).';
+const sample = $('#sample');
+sample.addEventListener('click', () => { $('#answer').value = SAMPLE; $('#f').requestSubmit(); });
+const offer = () => { sample.hidden = $('#answer').value.trim() !== ''; };
+offer(); addEventListener('pageshow', offer);
+let running = null, checked = null, sure = null;
+// A result belongs to what was checked, not to what is in the boxes now.
+const now = () => [$('#topic').value.trim(), $('#answer').value.trim(), $('#scope').value, $('#since').value.trim()];
+const stale = () => {
+  const changed = checked !== null && now().some((x, i) => x !== checked[i] && (i < 2 || checked[0] || $('#topic').value.trim()));
+  out.classList.toggle('old', changed); $('#old').hidden = !changed;
+  if (changed) $('#old').textContent = 'This result is for ' + (checked[0] ? 'the topic “' + checked[0] + '”' + (checked[1] ? ' and the answer you pasted before' : '') : 'the answer you pasted before') + '. Press Check again.';
+};
+for (const kind of ['input', 'change']) $('#f').addEventListener(kind, () => { stale(); offer(); });
+stop.addEventListener('click', () => running?.abort());
+$('#f').addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  const topic = $('#topic').value.trim(), answer = $('#answer').value.trim(), year = $('#since').value.trim();
+  const refuse = (text, at, ...more) => { say.textContent = ''; checked = null; stale(); const p = el('p', 'ro', text); out.replaceChildren(p, ...more); const fold = at.closest('details'); if (fold) fold.open = true; at.focus(); };
+  if (!topic && !answer) return refuse('Paste an AI answer, or type a topic.', $('#answer'));
+  const bad = yearProblem(year); if (topic && bad) return refuse(bad, $('#since'));
+  // The topic goes to PubMed as typed, so it is looked at here first. The answer stays in the browser.
+  const person = personDetails(topic);
+  if (person.length) return refuse('This looks like a patient detail (' + person.join(', ') + '). Take it out of the topic before searching. Nothing was sent.', $('#topic'));
+  if (sure !== topic && mayBePerson(topic)) {
+    const yes = el('button', 'btn', 'Search anyway'); yes.type = 'button';
+    yes.addEventListener('click', () => { sure = topic; $('#f').requestSubmit(); });
+    return refuse('Could this topic point to a person? Use only the condition and the treatment. Nothing was sent.', $('#topic'), yes);
+  }
+  offer(); if (topic && $('#more')) $('#more').open = true;
+  const inAnswer = personDetails(answer, { answer: true });
+  running = new AbortController();
+  const opts = { signal: running.signal, onStep: (t) => { say.textContent = t + '\u2026'; } };
+  go.disabled = true; go.textContent = 'Checking\u2026'; stop.hidden = false; say.className = 'note'; say.textContent = 'Asking PubMed\u2026'; checked = null; stale(); out.replaceChildren();
+  const asked_for = now();
+  try {
+    let e = null, topicFailed = null;
+    if (topic) { try { e = await checkTopic(topic, { ...opts, scope: $('#scope').value, since: year || undefined }); } catch (err) { if (err.stopped || !answer) throw err; topicFailed = err; } }
+    const a = answer ? await checkAnswer(answer, e, opts) : null;
+    const asked = el('p', 'ponly', [topic ? 'Topic: ' + topic : null, topic ? $('#scope').selectedOptions[0].text + (year ? ', since ' + year : '') : null, 'Checked ' + new Date().toLocaleString([], { dateStyle: 'long', timeStyle: 'short' }), 'orthoharness.com/check', 'Levels come from PubMed types. Read the papers.'].filter(Boolean).join(' · '));
+    out.replaceChildren(asked);
+    if (inAnswer.length) out.append(el('p', 'ro', 'The answer you pasted may hold a patient detail (' + inAnswer.join(', ') + '). It stayed in this browser. Take it out before you print or share this.'));
+    if (a) out.append(...answerPart(a, answer, e));
+    if (answer === SAMPLE) out.querySelector('h2').after(el('p', 'ro', 'This is a sample, written for this page with two mistakes planted in it. Clear the box to check your own.'));
+    if (topicFailed) out.append(el('p', 'ro', 'The topic search did not finish (' + topicFailed.message + '). The answer was still checked.'));
+    if (e) out.append(...topicPart(e));
+    $('#done').textContent = doneLine(e, a);
+    $('#share').style.display = topic ? '' : 'none'; Object.assign($('#share').dataset, { q: topic, scope: asked_for[2], since: year });
+    checked = asked_for; stale();
+    // Spoken once by a screen reader; the same words are the first line of the result.
+    say.className = 'note vh'; say.textContent = a ? answerView(a, answer).summary[0] : e.total.toLocaleString() + ' matching articles.';
+    const h = out.querySelector('h2'); h.focus({ preventScroll: true }); if (a) h.scrollIntoView({ block: 'start' });
+  } catch (err) {
+    say.textContent = '';
+    out.replaceChildren(el('p', 'ro', err.stopped ? 'Stopped. Your text is still in the box.' : 'PubMed did not answer (' + err.message + '). Your text is still in the box. Wait a minute and try again.'));
+  } finally { running = null; stop.hidden = true; go.disabled = false; go.textContent = 'Check'; }
+});
+</script>
+<!-- end script -->
+<script src="/print.js" defer></script>
+<script src="/steps.js" defer></script>
+<script src="/link.js" defer></script>
 <script data-estate-feel>/* estate-feel v1 own-host (2026-11-20, the co-op.care e157070 pattern): a tap from a fixed list about this page, and four things the page notices, each a GET for an empty file on this same site (/s/f-<answer>.txt, /s/x-<signal>.txt); no query, body or cookie; DNT/GPC/bots: nothing shown or sent */(function(A){try{var n=navigator;if(n.doNotTrack==="1"||n.globalPrivacyControl||n.webdriver||/bot|headless|lighthouse/i.test(n.userAgent))return}catch(e){return}var X={},T0=Date.now(),touched=0;function send(o){try{fetch("/s/"+(o.f?"f-"+o.f:"x-"+o.x)+".txt",{cache:"no-store",keepalive:true,credentials:"omit"}).catch(function(){})}catch(e){}}function sig(x){if(X[x])return;X[x]=1;send({x:x})}addEventListener("error",function(){sig("error")});var lt=null,lc=0,lw=0;document.addEventListener("click",function(e){touched=1;var t=e.target;var now=Date.now();if(t===lt&&now-lw<800){lc++}else{lc=1}lt=t;lw=now;if(lc>=3)sig("rage")},true);["keydown","scroll","touchstart","input"].forEach(function(t){addEventListener(t,function(){touched=1},{passive:true,capture:true})});function leave(){if(!touched&&Date.now()-T0<10000)sig("quick_exit")}addEventListener("pagehide",leave);document.addEventListener("visibilitychange",function(){if(document.visibilityState==="hidden")leave()});addEventListener("load",function(){setTimeout(function(){try{var e=performance.getEntriesByType("navigation")[0];if(e&&e.loadEventEnd>4000)sig("slow")}catch(x){}},0)});function el(t,txt){var d=document.createElement(t);if(txt)d.textContent=txt;return d}function css(d,s){d.style.cssText=s;return d}function build(){if(document.getElementById("estate-feel"))return;var w=css(el("div"),"position:fixed;left:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));z-index:2147483000;font:14px/1.3 system-ui,-apple-system,sans-serif;color:#1a1a1a;max-width:calc(100vw - 24px)");w.id="estate-feel";var b=css(el("button","Something wrong?"),"font:inherit;padding:6px 10px;border:1px solid #c9ced6;border-radius:999px;background:#fff;color:#1a1a1a;cursor:pointer;opacity:.85");b.type="button";b.setAttribute("aria-expanded","false");var p=css(el("div"),"display:none;margin-bottom:8px;padding:10px;border:1px solid #c9ced6;border-radius:10px;background:#fff;box-shadow:0 4px 16px rgba(0,0,0,.12);max-width:300px");p.setAttribute("role","group");p.setAttribute("aria-label","What is wrong with this page?");var q=css(el("p","One tap. Only the answer and this page's address are counted; nothing about you."),"margin:0 0 8px;font-size:13px;color:#444");p.appendChild(q);var done=0;A.forEach(function(a){var o=css(el("button",a[1]),"font:inherit;display:inline-block;margin:0 6px 6px 0;padding:6px 10px;border:1px solid #c9ced6;border-radius:8px;background:#f6f7f9;color:#1a1a1a;cursor:pointer");o.type="button";o.addEventListener("click",function(){if(done)return;done=1;send({f:a[0]});while(p.firstChild)p.removeChild(p.firstChild);var t=css(el("p",a[0]==="helped"?"Thank you. Counted for this page.":"Thank you. Counted for this page, and the page will be looked at."),"margin:0;font-size:14px");t.setAttribute("role","status");p.appendChild(t);setTimeout(function(){p.style.display="none";b.setAttribute("aria-expanded","false");b.style.display="none"},2500)});p.appendChild(o)});b.addEventListener("click",function(){var open=p.style.display==="none";p.style.display=open?"block":"none";b.setAttribute("aria-expanded",open?"true":"false");if(open){var f=p.querySelector("button");if(f)f.focus()}});p.addEventListener("keydown",function(e){if(e.key==="Escape"){p.style.display="none";b.setAttribute("aria-expanded","false");b.focus()}});w.appendChild(p);w.appendChild(b);document.body.appendChild(w);try{var m=document.createElement("style");m.textContent="@media print{#estate-feel{display:none!important}}";document.head.appendChild(m)}catch(e){}}if(document.body)build();else document.addEventListener("DOMContentLoaded",build)})([["helped","This helped"],["confusing","Confusing"],["too_long","Too long"],["no_answer","Didn't answer my question"],["broken","Something broke"],["pushy","Felt pushy"],["not_for_me","Not for me"]]);</script>
 </body>
 </html>

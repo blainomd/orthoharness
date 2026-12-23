@@ -18,7 +18,7 @@ An open benchmark harness for orthopaedic AI (Apache-2.0, Node 18+, no dependenc
 
 ## What the site does now (checked live 2026-12-21; replaces the 2026-11-14 "door that redirects" note)
 The site does its job on its own pages. **Never add back the 301s that sent `/check` to decisionindex.com** (removed 2026-11-20; `redirects` is `[]`, held by a test).
-- `/`: "Check an answer" opens `/check`; three links open a check already run; the licence offer (solvinghealth.com/partners#orthoharness, non-exclusive) comes after the job.
+- `/` (since 2026-12-23) is the check itself: the box, a folded topic, Check and Try a sample. Its style, form, limits and script are copied from `site/check.html` by `npm run sync`, between marks in `site/index.html`; `test/home.test.mjs` fails when they differ. Change `check.html` or `src/topic.mjs`, then run `npm run sync`, which also sets the module hash and the Content-Security-Policy. The home keeps the words "Check an orthopaedic AI answer against the published evidence", a `data-step="start"` link to `/check` and the licence offer, which the estate's site checks read. The licence offer (solvinghealth.com/partners#orthoharness, non-exclusive) comes after the job.
 - `/check`: a topic, or a pasted AI answer, checked against PubMed in the browser. After a result: a "Done." block with Print or save as PDF, Copy a link to this topic, then the optional sibling links. A sibling link never comes before the result.
 - `site/print.js`: the printout keeps only the result (`#out`).
 - `site/link.js`: `/check?q=<topic>&scope=jbjs|ortho|all&since=YYYY` fills the form and runs it. Text pasted into the answer box never goes into a link. `llms.txt` and `agent.json` describe the same link form.
@@ -43,6 +43,8 @@ Since 2026-12-22 the result comes from `answerView()` in `src/topic.mjs` as plai
 Since 2026-12-23 a reference with no number is looked up by title (`byTitle`): `TITLE_FOUND` needs the title and a fitting author or year, `TITLE_OTHER` is a real title with other authors or year, `TITLE_NOT_FOUND` is a title PubMed does not have. Only the title is sent, never the sentence or the authors, and a test holds that. If what is sent changes, the line under the form, llms.txt and the README table change with it.
 
 Later on 2026-12-23: `OTHER_WORK` is a real number beside another author or year, or a PMID and a DOI of two papers (`otherWork`). Only a full reference states a title; a note is neutral (`statedNotes`). A journal, year, volume and page, or a PMC number, is looked up (`byPlace`); "not there" is said only after PubMed was asked for that one alone, because a batch can hide a match. Web links are listed, never sent. Quotes are tied to their place in the text (`at`), not to their words. The strict `ask` loop does not look places up.
+
+Saved answers (2026-12-23): `test/answers/answers.mjs` names, for each answer, which group every source must land in. When a new shape fails on the live page, add it there first, see it fail, then change the rule. Run `node test/answers/live.mjs` before a release that changes a rule. Written by hand; never paste a real person's answer in.
 
 ## Record (carried over from the Mac chat, 2026-12-21; this cloud chat is now the site's only row)
 - This repository is public. Keep this record, issues and pull requests to what anyone may read: no private plans, contacts, visitor counts or patient information.

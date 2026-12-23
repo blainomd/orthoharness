@@ -6,7 +6,8 @@
   "license": "Apache-2.0",
   "bin": { "orthoharness": "bin/orthoharness.mjs" },
   "engines": { "node": ">=18" },
-  "scripts": { "test": "node --test test/*.test.mjs", "demo": "node bin/orthoharness.mjs run cases/demo --adapter always-operate --offline" },
+  "scripts": { "sync": "node scripts/sync-site.mjs",
+    "test": "node --test test/*.test.mjs", "demo": "node bin/orthoharness.mjs run cases/demo --adapter always-operate --offline" },
   "author": "Blaine Warkentine, MD",
   "repository": { "type": "git", "url": "https://github.com/blainomd/orthoharness" }
 }

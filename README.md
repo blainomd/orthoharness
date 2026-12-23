@@ -59,6 +59,10 @@ followed to the reference list.
 - **Says more than its papers.** Each sentence is compared with every paper it cites: cause claimed from a study that is not a trial, prediction with no accuracy figure, stronger words than the abstract, a limit left out, or doubt pushed past the source. The idea is Billi's (*The Claims We Don't Quite Make*, 2026). It compares words, not meaning.
 - **References with no number** are looked up by title. "Found" needs the title and also an author or year that fits. A real title with other authors or another year is flagged, and so is a title PubMed does not have. A source named only in passing, such as (Smith, 2019) with no list, is listed as not checked.
 
+### The saved answers
+
+`test/answers/` holds 41 answers in the shapes AI tools write: chat links, numbered web links, reference lists with and without a heading, tables, footnotes, quotes. They were written by hand for the test. The papers in them are real and the mistakes were put there on purpose. `npm test` runs them against saved PubMed records; `node test/answers/live.mjs` runs them against PubMed itself. This tests the rules. It validates nothing clinical.
+
 ### What each command sends
 
 | Command | Sends | To |

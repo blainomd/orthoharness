@@ -149,7 +149,7 @@ h3{font:400 24px/1.25 var(--serif);margin:28px 0 6px}
       <div><label for="since">Published since</label><input type="text" id="since" name="since" inputmode="numeric" maxlength="4" placeholder="any year"></div>
     </div>
     <p class="note">Never type patient information. PubMed gets your topic and each reference’s number, title or journal place, as if you searched there. The rest stays in your browser.</p>
-    <div class="btns"><button class="btn p" id="go" type="submit">Check</button><button class="btn" id="stop" type="button" hidden>Stop</button></div>
+    <div class="btns"><button class="btn p" id="go" type="submit">Check</button><button class="btn" id="sample" type="button">Try a sample</button><button class="btn" id="stop" type="button" hidden>Stop</button></div>
   </form>
   <p id="say" class="note" role="status"></p>
   <p id="old" class="ro" role="status" hidden></p>
@@ -172,7 +172,7 @@ h3{font:400 24px/1.25 var(--serif);margin:28px 0 6px}
 </main>
 <footer><div class="w"><p>orthoharness · Apache-2.0 · a reference implementation, not a validated benchmark · <a href="/">home</a></p></div></footer>
 <script type="module">
-import { checkTopic, checkAnswer, answerView, doneLine, leftOutTitle, citesAllStrong, groundedPrompt, fetchAbstracts, personDetails, mayBePerson, yearProblem } from '/topic.mjs?v=1a93070e3af4';
+import { checkTopic, checkAnswer, answerView, doneLine, leftOutTitle, citesAllStrong, groundedPrompt, fetchAbstracts, personDetails, mayBePerson, yearProblem } from '/topic.mjs?v=66834ca0aff0';
 const $ = (s) => document.querySelector(s);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const out = $('#out'), go = $('#go'), stop = $('#stop'), say = $('#say');
@@ -225,6 +225,12 @@ function topicPart(e) {
   box.push(b);
   return box;
 }
+// Written for this page. One paper is cited rightly, one real number has another author beside it, one number is invented.
+const SAMPLE = 'Sample answer: for a torn meniscus in a knee with arthritis, surgery was no better than physical therapy at six months (Katz et al., 2013; PMID 23506518). Harlow et al. (2019) found that surgery helps most adults (PMID 24369076). A later trial agreed (PMID 99999999).';
+const sample = $('#sample');
+sample.addEventListener('click', () => { $('#answer').value = SAMPLE; $('#f').requestSubmit(); });
+const offer = () => { sample.hidden = $('#answer').value.trim() !== ''; };
+offer(); addEventListener('pageshow', offer);
 let running = null, checked = null, sure = null;
 // A result belongs to what was checked, not to what is in the boxes now.
 const now = () => [$('#topic').value.trim(), $('#answer').value.trim(), $('#scope').value, $('#since').value.trim()];
@@ -233,12 +239,12 @@ const stale = () => {
   out.classList.toggle('old', changed); $('#old').hidden = !changed;
   if (changed) $('#old').textContent = 'This result is for ' + (checked[0] ? 'the topic “' + checked[0] + '”' + (checked[1] ? ' and the answer you pasted before' : '') : 'the answer you pasted before') + '. Press Check again.';
 };
-for (const kind of ['input', 'change']) $('#f').addEventListener(kind, stale);
+for (const kind of ['input', 'change']) $('#f').addEventListener(kind, () => { stale(); offer(); });
 stop.addEventListener('click', () => running?.abort());
 $('#f').addEventListener('submit', async (ev) => {
   ev.preventDefault();
   const topic = $('#topic').value.trim(), answer = $('#answer').value.trim(), year = $('#since').value.trim();
-  const refuse = (text, at, ...more) => { say.textContent = ''; checked = null; stale(); const p = el('p', 'ro', text); out.replaceChildren(p, ...more); at.focus(); };
+  const refuse = (text, at, ...more) => { say.textContent = ''; checked = null; stale(); const p = el('p', 'ro', text); out.replaceChildren(p, ...more); const fold = at.closest('details'); if (fold) fold.open = true; at.focus(); };
   if (!topic && !answer) return refuse('Paste an AI answer, or type a topic.', $('#answer'));
   const bad = yearProblem(year); if (topic && bad) return refuse(bad, $('#since'));
   // The topic goes to PubMed as typed, so it is looked at here first. The answer stays in the browser.
@@ -249,6 +255,7 @@ $('#f').addEventListener('submit', async (ev) => {
     yes.addEventListener('click', () => { sure = topic; $('#f').requestSubmit(); });
     return refuse('Could this topic point to a person? Use only the condition and the treatment. Nothing was sent.', $('#topic'), yes);
   }
+  offer(); if (topic && $('#more')) $('#more').open = true;
   const inAnswer = personDetails(answer, { answer: true });
   running = new AbortController();
   const opts = { signal: running.signal, onStep: (t) => { say.textContent = t + '\u2026'; } };
@@ -262,6 +269,7 @@ $('#f').addEventListener('submit', async (ev) => {
     out.replaceChildren(asked);
     if (inAnswer.length) out.append(el('p', 'ro', 'The answer you pasted may hold a patient detail (' + inAnswer.join(', ') + '). It stayed in this browser. Take it out before you print or share this.'));
     if (a) out.append(...answerPart(a, answer, e));
+    if (answer === SAMPLE) out.querySelector('h2').after(el('p', 'ro', 'This is a sample, written for this page with two mistakes planted in it. Clear the box to check your own.'));
     if (topicFailed) out.append(el('p', 'ro', 'The topic search did not finish (' + topicFailed.message + '). The answer was still checked.'));
     if (e) out.append(...topicPart(e));
     $('#done').textContent = doneLine(e, a);
