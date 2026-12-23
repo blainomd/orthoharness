@@ -186,3 +186,17 @@ test('no lettering on the check page is smaller than 13 pixels', () => {
   const css = /<style>([\s\S]*?)<\/style>/.exec(readFileSync(new URL('../site/check.html', import.meta.url), 'utf8'))[1];
   assert.deepEqual([...css.matchAll(/(?:font:|font-size:)[^;}]*?\b(\d+)px/g)].map((m) => Number(m[1])).filter((n) => n < 13), []);
 });
+
+test('a wrong author is caught without "et al."; a place, a journal or a trial name is not taken for a person', async () => {
+  for (const bad of ['Surgery worked (Smith 2013, PMID 4000001).', 'Surgery worked (Smith, 2013; PMID 4000001).', 'Smith 2013 found that it worked (PMID 4000001).', 'Smith and Jones (2013) agree (PMID 4000001).', 'Smith (2013) reported relief (PMID 4000001).', 'It worked, as shown by Smith (2013) (PMID 4000001).', 'Surgery worked (McKay & Lee, 2013; PMID 4000001).']) {
+    const { v, verdicts } = await run(bad);
+    assert.deepEqual(verdicts, ['OTHER_WORK'], bad);
+    assert.match(v.groups[0].rows[0].say, /^The answer names (?:Smith|McKay).*\. This paper is by Karlin and others\. Check it\.$/, bad);
+  }
+  for (const ok of ['Surgery worked (Karlin 2013, PMID 4000001).', 'Karlin 2013 found that it worked (PMID 4000001).', 'Brøndum (2013) reported relief (PMID 4000001).', 'It was done in Finland (2013) and it helped (PMID 4000001).', 'It helped (Norway and Sweden, 2013; PMID 4000001).', 'It helped (Lancet 2013; PMID 4000001).', 'It helped (Bone Joint 2013, PMID 4000001).', 'It helped (METEOR 2013, PMID 4000001).', 'It helped (ProFHER 2013, PMID 4000001).', 'Medicare (2013) reported fewer stays (PMID 4000001).', 'Knee (2013) scores rose (PMID 4000001).']) {
+    const { v, verdicts } = await run(ok);
+    assert.deepEqual([verdicts, tags(v, 'Look at these first'), tags(v, 'Not checked')], [['REAL'], [], []], ok);
+  }
+  const { v, verdicts } = await run('The work in Oakville (2013) helped people (PMID 4000001).');
+  assert.deepEqual([verdicts, tags(v, 'Look at these first'), tags(v, 'Not checked')], [['REAL'], [], ['Check the author']]);
+});
