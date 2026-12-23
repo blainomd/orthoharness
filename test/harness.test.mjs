@@ -172,6 +172,7 @@ function pubmedStub({ count = 3, designCounts = {}, recs = {} } = {}) {
     const url = new URL(u); const p = Object.fromEntries(url.searchParams);
     const json = (b) => ({ ok: true, status: 200, json: async () => b });
     if (url.pathname.endsWith('esearch.fcgi')) {
+      if (/\[uid\]/.test(p.term)) { const hit = [...p.term.matchAll(/(\d+)\[uid\]/g)].map((m) => m[1]).filter((i) => recs[i]?.on_topic); return json({ esearchresult: { count: hit.length, idlist: hit } }); }
       const dois = [...p.term.matchAll(/"([^"]+)"\[doi\]/g)].map((m) => m[1]);
       if (dois.length) { const hits = Object.values(recs).filter((r) => r.articleids?.some((a) => a.idtype === 'doi' && dois.includes(a.value))); return json({ esearchresult: { count: hits.length, idlist: hits.map((r) => r.uid) } }); }
       for (const [k, v] of Object.entries(designCounts)) if (p.term.includes(k)) return json({ esearchresult: { count: v.count, idlist: v.ids } });
@@ -182,8 +183,9 @@ function pubmedStub({ count = 3, designCounts = {}, recs = {} } = {}) {
       const xml = p.id.split(',').filter((i) => recs[i]).map((i) => `<PubmedArticle><PMID Version="1">${i}</PMID><ArticleTitle>${recs[i].title}</ArticleTitle>${recs[i].abstract ? `<AbstractText Label="CONCLUSIONS">${recs[i].abstract}</AbstractText>` : ''}</PubmedArticle>`).join('');
       return { ok: true, status: 200, text: async () => `<PubmedArticleSet>${xml}</PubmedArticleSet>` };
     }
-    const ids = p.id.split(','); const result = { uids: ids.filter((i) => recs[i]) };
-    for (const i of result.uids) result[i] = recs[i];
+    // Like PubMed: an unknown number comes back as an entry that carries an error.
+    const ids = p.id.split(','); const result = { uids: ids };
+    for (const i of ids) result[i] = recs[i] ?? { uid: i, error: 'cannot get document summary' };
     return json({ result });
   };
 }
@@ -445,7 +447,8 @@ test('proportion: checkAnswer reports claims and sources end to end', async () =
 test('the check page runs the same sentence gate as the CLI (one function, browser-safe)', async () => {
   const t = await import('../src/topic.mjs'); const a = await import('../src/ask.mjs');
   assert.equal(t.gateSentences, a.gateSentences);
-  assert.ok(readFileSync(new URL('../site/check.html', import.meta.url), 'utf8').includes('gateSentences(answer, a)'));
+  assert.ok(readFileSync(new URL('../site/check.html', import.meta.url), 'utf8').includes('answerView(a, answer)'));
+  assert.match(readFileSync(new URL('../src/topic.mjs', import.meta.url), 'utf8'), /const gate = gateSentences\(answer, a, \{ strict: false \}\)/);
 });
 
 test('topic: a browser-style network failure (a 429 with no CORS header) is retried like a 429', async () => {
@@ -531,5 +534,151 @@ test('no praise is given when no strong evidence was shown, or when the answer c
   assert.doesNotMatch(await run(pubmedStub({ count: 0, recs }), 'Surgery helps (PMID 100).'), praise);
   assert.doesNotMatch(await run(some, 'Some answer with no citation at all.'), praise);
   assert.match(await run(some, 'Surgery was no better (PMID 100).'), praise);
-  assert.match(readFileSync(new URL('../site/check.html', import.meta.url), 'utf8'), /a\.left_out\.length \|\| citesAllStrong\(e, a\)/);
+  assert.match(readFileSync(new URL('../site/check.html', import.meta.url), 'utf8'), /a\.left_out\.length\)[\s\S]{0,80}else if \(e && citesAllStrong\(e, a\)\)/);
+});
+
+// Round one (2026-12-22): each fault below was first repeated on the live page.
+import { quoteMatch, authorYears, answerView, doneLine, leftOutTitle, personDetails, yearProblem, answerMarkdown, sentencesWithIds } from '../src/topic.mjs';
+
+test('identifiers: brackets inside a DOI, markdown round it, and PMIDs the way answers write them', () => {
+  const d = (t) => extractIds(t).dois, m = (t) => extractIds(t).pmids;
+  assert.deepEqual(d('(doi:10.1016/S2468-1253(25)00133-5)'), ['10.1016/s2468-1253(25)00133-5']);
+  assert.deepEqual(d('**10.2106/JBJS.25.01497**'), ['10.2106/jbjs.25.01497']);
+  assert.deepEqual(d('[x](https://doi.org/10.1016/S0140-6736(05)67728-8).'), ['10.1016/s0140-6736(05)67728-8']);
+  assert.deepEqual(d('https://doi.org/10.1016/S0140-6736%2805%2967728-8'), ['10.1016/s0140-6736(05)67728-8']);
+  assert.deepEqual(m('**PMID:** 12345678'), ['12345678']);
+  assert.deepEqual(m('PMIDs: 12345678, 23456789 and 34567890'), ['12345678', '23456789', '34567890']);
+  assert.deepEqual(m('PMID: 12345678; 23456789'), ['12345678', '23456789']);
+  assert.deepEqual(m('PMID 12345678, 2019 cohort'), ['12345678']);
+  assert.deepEqual(m('[PMID 12345678](https://pubmed.ncbi.nlm.nih.gov/12345678/) https://www.ncbi.nlm.nih.gov/pubmed/23456789'), ['12345678', '23456789']);
+});
+
+test('quotes: a changed sign or number, a dropped "no", and what still passes', () => {
+  const a = 'Pain was lower after surgery (P < .05). The difference was -2.1 points (95% CI, -7.2 to 4.0). There were no significant differences between the two groups. It was not cheaper, but significant differences in cost remained small.';
+  assert.equal(quoteMatch('pain was lower after surgery (P < 0.05)', a), 'FOUND');
+  assert.equal(quoteMatch('pain was lower after surgery (P > .05)', a), 'CHANGED');
+  assert.equal(quoteMatch('the difference was 2.1 points (95% CI, -7.2 to 4.0)', a), 'CHANGED');
+  assert.equal(quoteMatch('the difference was −2.1 points (95% CI, −7.2 to 4.0)', a), 'FOUND');
+  assert.equal(quoteMatch('the difference was -3.1 points (95% CI, -7.2 to 4.0)', a), 'CHANGED');
+  assert.equal(quoteMatch('significant differences between the two groups', a), 'DROPS_NO');
+  assert.equal(quoteMatch('no significant differences between the two groups', a), 'FOUND');
+  assert.equal(quoteMatch('significant differences in cost remained small', a), 'FOUND');
+  assert.equal(quoteMatch('surgery was clearly superior at every point', a), null);
+  assert.equal(quoteMatch('a physical barrier for the immune system', 'Biofilm is not only a physical barrier for the immune system.'), 'FOUND');
+});
+
+const R1 = {
+  200: { ...rec('200', 2020, ['Randomized Controlled Trial'], '10.1000/a'), title: 'Exercise or surgery for a torn meniscus', abstract: 'There were no significant differences between the two groups at one year.', on_topic: true },
+  201: { ...rec('201', 2021, ['Journal Article'], '10.1000/b'), title: 'A letter with no abstract at all' },
+  202: { ...rec('202', 2022, ['Retracted Publication', 'Journal Article'], '10.1000/c'), title: 'A withdrawn paper on stem cells', abstract: 'Stem cells offer a promising strategy for the treatment of arthritis.' },
+};
+const view = async (t, over) => { const a = await checkAnswer(t, null, { fetch: pubmedStub({ recs: R1 }), gap: 0, ...over }); return { a, v: answerView(a, t), text: JSON.stringify(answerView(a, t)) }; };
+const group = (v, name) => v.groups.find((g) => g.title === name)?.rows ?? [];
+
+test('the page: a paper with no abstract earns no comparison, and a retracted one earns nothing green', async () => {
+  const none = await view('Surgery clearly prevents arthritis (PMID 201).');
+  assert.ok(none.v.words.rows.some((r) => r.tag === 'Not compared'));
+  assert.match(none.v.words.note, /^0 of 0/);
+  const gone = await view('Cells "offer a promising strategy for the treatment of arthritis" (PMID 202).');
+  assert.deepEqual(group(gone.v, 'Found'), []);
+  assert.deepEqual(group(gone.v, 'Look at these first').map((r) => r.tag), ['Retracted', 'From a retracted paper']);
+  assert.deepEqual(gone.a.proportion.claims, []);
+});
+
+test('the page: a quote beside a missing number says so; a missing number has a link to open', async () => {
+  const { a, v } = await view('It was "clearly superior to sham surgery at every point" (PMID 99999999).');
+  assert.equal(a.quotes[0].verdict, 'QUOTE_SOURCE_NOT_FOUND');
+  assert.equal(group(v, 'Look at these first')[0].link.url, 'https://pubmed.ncbi.nlm.nih.gov/99999999/');
+  assert.equal((await view('It was "clearly superior to sham surgery at every point" indeed.')).a.quotes[0].verdict, 'QUOTE_NO_SOURCE');
+});
+
+test('the page: an honest cited sentence with no quote is never struck; the ask loop still strikes it', async () => {
+  const t = 'Exercise works as well as surgery (PMID 200). It is safe (PMID 201).';
+  const { a, v } = await view(t);
+  assert.deepEqual(group(v, 'Look at these first'), []);
+  assert.deepEqual(v.sentences, []);
+  assert.match(v.no_quotes, /quotes nothing/);
+  assert.deepEqual(gateSentences(t, a, { strict: false }).map((g) => g.verdict), ['NO_QUOTE', 'NO_QUOTE']);
+  assert.deepEqual(gateSentences(t, a).map((g) => g.verdict), ['STRUCK', 'STRUCK']);
+});
+
+test('saying "not enough information" does not excuse a made-up citation', async () => {
+  const t = 'There is not enough information on dosing, but surgery works (PMID 99999999). There is not enough information.';
+  assert.deepEqual(gateSentences(t, (await view(t)).a).map((g) => g.verdict), ['STRUCK', 'ABSTAINED']);
+});
+
+test('a sentence is compared with every paper it cites', async () => {
+  const { a } = await view('Surgery prevents arthritis (PMID 200, PMID 201).');
+  assert.deepEqual(a.proportion.claims.map((c) => c.record.pmid), ['200', '201']);
+});
+
+test('PubMed errors are "not checked", never "not in PubMed"', async () => {
+  const good = pubmedStub({ recs: R1 });
+  const json = (b) => ({ ok: true, status: 200, json: async () => b });
+  await assert.rejects(checkAnswer('PMID 200', null, { gap: 0, fetch: async () => json({ error: 'backend failed' }) }), /error instead of a result/);
+  const silent = await checkAnswer('PMID 200 and PMID 201', null, { gap: 0, fetch: async (u) => (u.includes('esummary') ? json({ result: { uids: ['200'], 200: R1[200] } }) : good(u)) });
+  assert.deepEqual(verdicts(silent), { 'PMID 200': 'REAL', 'PMID 201': 'NOT_CHECKED' });
+  const doi = await checkAnswer('PMID 200 and doi 10.1000/b', null, { gap: 0, fetch: async (u) => (u.includes('esearch') ? json({ esearchresult: { ERROR: 'x' } }) : good(u)) });
+  assert.deepEqual(verdicts(doi), { 'PMID 200': 'REAL', '10.1000/b': 'NOT_CHECKED' });
+  await assert.rejects(checkTopic('x', { gap: 0, fetch: async () => json({ error: 'backend failed' }) }));
+});
+
+test('when only the abstracts fail, the citations still stand', async () => {
+  const good = pubmedStub({ recs: R1 });
+  const { a, v } = await view('It found "no significant differences between the two groups" (PMID 200).', { fetch: async (u) => (u.includes('efetch') ? { ok: false, status: 500 } : good(u)) });
+  assert.equal(a.cited[0].verdict, 'REAL');
+  assert.equal(a.quotes[0].verdict, 'QUOTE_NOT_CHECKED');
+  assert.equal(a.abstracts_failed, true);
+  assert.equal(group(v, 'Look at these first').length, 0);
+});
+
+test('a request that hangs is given up, and Stop ends it at once', async () => {
+  const hang = () => new Promise(() => {});
+  await assert.rejects(checkAnswer('PMID 200', null, { fetch: hang, gap: 0, timeout: 15 }), /did not answer/);
+  const ctl = new AbortController(); setTimeout(() => ctl.abort(), 10);
+  await assert.rejects(checkAnswer('PMID 200', null, { fetch: hang, gap: 0, signal: ctl.signal }), (e) => e.stopped === true);
+});
+
+test('a paper that matches the topic but is not among those shown is not called off topic', async () => {
+  const f = pubmedStub({ recs: R1 });
+  const e = await checkTopic('x', { fetch: f, gap: 0 });
+  assert.deepEqual(verdicts(await checkAnswer('PMID 200 and PMID 201', e, { fetch: f, gap: 0 })), { 'PMID 200': 'MATCHES_TOPIC', 'PMID 201': 'REAL_OUTSIDE_SEARCH' });
+  assert.deepEqual(verdicts(await checkAnswer('PMID 200', e, { fetch: f, gap: 0, strict: true })), { 'PMID 200': 'REAL_OUTSIDE_SEARCH' });
+  assert.match(leftOutTitle({ levels: [{ id: 'meta', count: 84, records: [] }] }, { left_out: [1, 2] }), /\(2, from the newest 5 at each level; 84 exist\)/);
+});
+
+test('every source named without a number is listed, and author-year is followed to its reference', async () => {
+  assert.deepEqual(authorYears('Smith et al. (2019), (Smith & Jones, 2018; Lee 2021), Müller et al., 2020 and (January 2019).').map((x) => x.text), ['Smith et al. (2019)', 'Smith & Jones, 2018', 'Lee 2021', 'Müller et al., 2020']);
+  const t = 'Exercise works (Smith et al., 2020). Others disagree (Lee, 2021).\n\nReferences\nSmith, J., & Jones, K. (2020). Exercise or surgery for a torn meniscus. Knee. https://doi.org/10.1000/a';
+  const { a } = await view(t);
+  assert.deepEqual(a.unverifiable, ['Lee, 2021']);
+  assert.match(gateSentences(t, a)[0].text, /10\.1000\/a/);
+});
+
+test('one sentence splitter: initials and "et al." do not break a sentence', () => {
+  assert.deepEqual(sentencesWithIds('Smith et al. (PMID 1) found X. As J. Smith showed, X (PMID 2).').map((x) => x.text), ['Smith et al. (PMID 1) found X.', 'As J. Smith showed, X (PMID 2).']);
+});
+
+test('the Done line is written from the counts', async () => {
+  assert.doesNotMatch(doneLine({}, null), /looked up|answer/);
+  const { a } = await view('Exercise works (PMID 200). So said Lee et al. (2021).');
+  assert.match(doneLine(null, a), /^1 of 1 numbered reference was looked up in PubMed\. 1 source has no number and was not checked\./);
+  assert.match(doneLine(null, (await view('No source at all.')).a), /names no source/);
+});
+
+test('the year box and the topic box are checked before anything is sent', () => {
+  const now = new Date('2026-12-22');
+  for (const bad of ['20', '2o15', '3050']) assert.match(yearProblem(bad, now), /four-digit year/);
+  for (const ok of ['', '2015', '2026']) assert.equal(yearProblem(ok, now), null);
+  for (const bad of ['TKA, DOB 3/14/1950', 'knee 03/14/2024', 'MRN 48213 hip', 'Mrs. Test hip pain', 'call 415-555-0100']) assert.ok(personDetails(bad).length, bad);
+  for (const ok of ['ACL 2015', 'rotator cuff repair over age 65', 'COVID-19 hip fracture 2020-2022', 'ankle 2-0 vicryl', 'total knee arthroplasty since March 2020']) assert.deepEqual(personDetails(ok), [], ok);
+  assert.deepEqual(personDetails('1. Smith J. Knee. 2013 Dec 26;369(26):2515-24. doi:10.1016/S2468-1253(25)00133-5. Accessed March 3, 2024. PMID: 24369076', { answer: true }), []);
+  assert.deepEqual(personDetails('MRN: 48213 asked', { answer: true }), ['a record number']);
+});
+
+test('the pasted answer never appears in a request, only its numbers', async () => {
+  const seen = []; const f = pubmedStub({ recs: R1 });
+  await checkAnswer('Zebrafish marker "words in a quote that must stay here" (PMID 200). Smith et al. (2019).', null, { gap: 0, fetch: (u) => { seen.push(decodeURIComponent(u)); return f(u); } });
+  assert.ok(seen.length >= 2);
+  assert.ok(!seen.some((u) => /zebrafish|marker|stay here|smith/i.test(u)));
 });

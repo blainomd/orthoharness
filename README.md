@@ -6,7 +6,7 @@ decide, not on board-style questions asked once.
 
 Site: https://orthoharness.com
 
-Apache-2.0 · Node 18+ · no dependencies · runs offline with `--offline` · nothing leaves your machine except DOIs to CrossRef and, only if you choose the `chat` adapter, the case text to the endpoint you name
+Apache-2.0 · Node 18+ · no dependencies · runs offline with `--offline` · what leaves your machine is listed under [What each command sends](#what-each-command-sends)
 
 > **Status: a reference implementation, not a validated benchmark.** The seven cases in `cases/demo/`
 > are synthetic, written to exercise the harness. They are not real patients and not clinical
@@ -47,6 +47,26 @@ strong evidence the answer did not cite. It reads PubMed's public index, titles 
 `node bin/orthoharness.mjs check ai.txt` checks an answer on its own, no topic needed: every DOI and PMID, the title the
 answer gives for it (a real number under another paper's title is flagged), and every quote. Numbered citations are
 followed to the reference list.
+
+### How the check works
+
+- **Found or not.** Each DOI and PMID is looked up in PubMed. If PubMed answers with an error, the verdict is "not checked", never "not in PubMed".
+- **Title.** Where the answer gives a title, three quarters of the words of PubMed's title, or its whole main part, must be there. Very short titles can slip through, so the real title is always shown.
+- **Quotes.** Words are matched against the abstract, with numbers, decimal points, `<`, `>`, `=`, `±`, `%` and minus signs. If only a number or sign differs, the quote is "changed". If the abstract says "no", "not" or similar just before the quoted words, that is flagged. Quoting a title supports nothing.
+- **Sentences.** A sentence is flagged when its source is missing, retracted, under a wrong title or misquoted. A real citation with no quote is "no quote to check".
+- **Says more than its papers.** Each sentence is compared with every paper it cites: cause claimed from a study that is not a trial, prediction with no accuracy figure, stronger words than the abstract, a limit left out, or doubt pushed past the source. The idea is Billi's (*The Claims We Don't Quite Make*, 2026). It compares words, not meaning.
+- **Sources with no number** are listed as not checked.
+
+### What each command sends
+
+| Command | Sends | To |
+|---|---|---|
+| `run` | DOIs an answer cites; with `--adapter chat`, the case text | CrossRef; the endpoint you name |
+| `refs` | DOIs | CrossRef |
+| `topic` | the topic; with `--answer`, the DOIs and PMIDs in it | PubMed |
+| `check` | the DOIs and PMIDs in the answer | PubMed |
+| `ask` | the question, DOIs and PMIDs; the prompt with the abstracts | PubMed; the endpoint you name |
+| `screen`, `packet`, `tally`, `delta`, `compare`, `validate`, `hash` | nothing | |
 
 ## Ask a model, gated
 

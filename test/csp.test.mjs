@@ -66,7 +66,9 @@ test('own two feet: after a result, /check says Done and offers Print (shown onl
 test('print keeps only the result: every other part of the page is hidden in print', () => {
   const m = pages[1].match(/@media print\{([^@]*?)\}\s*(?:\n|<\/style>)/);
   assert.ok(m, 'a print block');
-  assert.match(m[1], /body > :not\(section:has\(#out\)\)/, 'every top-level part except the result section');
+  assert.match(m[1], /main > :not\(section:has\(#out\)\),body > :not\(main\)/, 'every part of the page except the result section');
+  assert.match(m[1], /--bg:#fff;[^}]*--text:#000/, 'dark ink on white, whatever theme the phone is in');
+  assert.match(m[1], /\.ponly\{display:block\}/, 'the question, date and limits print with the result');
   assert.match(m[1], /section:has\(#out\) \.w > :not\(#out\)/, 'inside it, everything except #out (title, lead, form, Done block)');
 });
 
@@ -97,7 +99,8 @@ test('a link can carry a topic: ?q fills the form and runs the check; the copy b
   assert.match(check, /<script src="\/link\.js" defer><\/script>/, 'check.html loads /link.js');
   assert.match(check, /id="share"/, 'Done block has a copy-link button');
   const js = readFileSync(new URL('../site/link.js', import.meta.url), 'utf8');
-  assert.match(js, /URLSearchParams\(location\.search\)/, 'reads the address');
+  assert.match(js, /URLSearchParams\(.*location\.search\)/, 'reads an address already shared');
+  assert.match(js, /'\/check#' \+ p\.toString\(\)/, 'a new link keeps the topic after #');
   assert.match(js, /get\('q'\)/, 'reads q');
   assert.match(js, /requestSubmit/, 'runs the check through the form, so the same handler and counter run');
   assert.match(js, /\['jbjs', 'ortho', 'all'\]/, 'scope only from the fixed list');
@@ -119,4 +122,13 @@ test('the check\'s end page hands a surgeon\'s patients to harnesshealth.ai/prov
   const check = readFileSync(new URL('../site/check.html', import.meta.url), 'utf8');
   assert.match(check, /<a id="to-gate" data-step="next" data-handoff="harnesshealth_ai" href="https:\/\/harnesshealth\.ai\/provider#hand">/); // tagged as a counted hand-off 2026-12-15 (test/handoff.test.mjs)
   assert.match(readFileSync(new URL('../site/llms.txt', import.meta.url), 'utf8'), /harnesshealth\.ai\/provider#hand/);
+});
+
+test('the page may reach this site and PubMed, and nothing else', () => {
+  assert.deepEqual(/connect-src ([^;]+)/.exec(csp)[1].trim().split(/\s+/).sort(), ["'self'", 'https://eutils.ncbi.nlm.nih.gov']);
+});
+
+test('the Stop button is really hidden until a check runs', () => {
+  assert.match(pages[1], /id="stop"[^>]*\bhidden\b/);
+  assert.match(pages[1], /\.btn\[hidden\]\{display:none\}/);
 });

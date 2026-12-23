@@ -6,13 +6,13 @@
     "site": {
       "links": [
         "orthoharness",
-        "Check a topic",
+        "Check an answer",
         "Run it",
         "GitHub"
       ],
       "links_mobile": [
         "orthoharness",
-        "GitHub"
+        "Check an answer"
       ],
       "h1": "Source Serif 4",
       "body": "Inter",
