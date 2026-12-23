@@ -173,6 +173,7 @@ function pubmedStub({ count = 3, designCounts = {}, recs = {} } = {}) {
     const json = (b) => ({ ok: true, status: 200, json: async () => b });
     if (url.pathname.endsWith('esearch.fcgi')) {
       if (/\[uid\]/.test(p.term)) { const hit = [...p.term.matchAll(/(\d+)\[uid\]/g)].map((m) => m[1]).filter((i) => recs[i]?.on_topic); return json({ esearchresult: { count: hit.length, idlist: hit } }); }
+      if (/\[ti\]/.test(p.term)) { const hit = p.term.split(' OR ').flatMap((g) => { const w = [...g.matchAll(/([a-z0-9]+)\[ti\]/g)].map((m) => m[1]); return Object.keys(recs).filter((i) => w.every((x) => recs[i].title.toLowerCase().includes(x))); }); return json({ esearchresult: { count: hit.length, idlist: hit } }); }
       const dois = [...p.term.matchAll(/"([^"]+)"\[doi\]/g)].map((m) => m[1]);
       if (dois.length) { const hits = Object.values(recs).filter((r) => r.articleids?.some((a) => a.idtype === 'doi' && dois.includes(a.value))); return json({ esearchresult: { count: hits.length, idlist: hits.map((r) => r.uid) } }); }
       for (const [k, v] of Object.entries(designCounts)) if (p.term.includes(k)) return json({ esearchresult: { count: v.count, idlist: v.ids } });
@@ -523,6 +524,7 @@ test('proportion: a sentence that claims no effect is not said to drop a limit; 
   const abs = 'There were no significant differences between groups.';
   assert.deepEqual(claimFlags('The operation is common, "yet rigorous evidence of its efficacy is lacking".', { design: 'rct' }, abs), []);
   assert.ok(claimFlags('Surgery was better than sham.', { design: 'rct' }, abs).includes('QUALIFIER_DROPPED'));
+  assert.deepEqual(claimFlags('Surgery was no better than sham.', { design: 'rct' }, abs), []);
 });
 
 test('no praise is given when no strong evidence was shown, or when the answer cites none of it', async () => {
@@ -662,7 +664,7 @@ test('one sentence splitter: initials and "et al." do not break a sentence', () 
 test('the Done line is written from the counts', async () => {
   assert.doesNotMatch(doneLine({}, null), /looked up|answer/);
   const { a } = await view('Exercise works (PMID 200). So said Lee et al. (2021).');
-  assert.match(doneLine(null, a), /^1 of 1 numbered reference was looked up in PubMed\. 1 source has no number and was not checked\./);
+  assert.match(doneLine(null, a), /^1 of 1 numbered reference was looked up in PubMed\. 1 source has no number or full reference and was not checked\./);
   assert.match(doneLine(null, (await view('No source at all.')).a), /names no source/);
 });
 
@@ -681,4 +683,66 @@ test('the pasted answer never appears in a request, only its numbers', async () 
   await checkAnswer('Zebrafish marker "words in a quote that must stay here" (PMID 200). Smith et al. (2019).', null, { gap: 0, fetch: (u) => { seen.push(decodeURIComponent(u)); return f(u); } });
   assert.ok(seen.length >= 2);
   assert.ok(!seen.some((u) => /zebrafish|marker|stay here|smith/i.test(u)));
+});
+
+// Round three (2026-12-23): on the live page, real and invented references with no number all read "Not checked".
+import { refTitle } from '../src/topic.mjs';
+const R3 = {
+  300: { ...rec('300', 2013, ['Randomized Controlled Trial'], '10.1000/s'), title: 'Arthroscopic partial meniscectomy versus sham surgery for a degenerative meniscal tear.', authors: [{ name: 'Sihvonen R' }, { name: 'Paavola M' }], abstract: 'The outcomes were no better than those after a sham surgical procedure.' },
+  301: { ...rec('301', 2008, ['Journal Article'], '10.1000/i'), title: 'Incidental meniscal findings on knee MRI in middle-aged and elderly persons.', authors: [{ name: 'Englund M' }, { name: 'Guermazi A' }] },
+  302: { ...rec('302', 2020, ['Retracted Publication'], '10.1000/r'), title: 'Stem cells restore cartilage in the ageing knee', authors: [{ name: 'Fang Y' }] },
+};
+const run3 = async (refs, body = 'It works [1].', over = {}) => { const t = `${body}\n\nReferences\n${refs}`; const a = await checkAnswer(t, null, { fetch: pubmedStub({ recs: R3 }), gap: 0, ...over }); return { a, v: answerView(a, t), t }; };
+
+test('the title is read out of a reference in the shapes AI answers use', () => {
+  const want = /^Arthroscopic partial meniscectomy versus sham surgery for a degenerative meniscal tear$/;
+  for (const t of [
+    'Sihvonen R, Paavola M, Malmivaara A, et al. Arthroscopic partial meniscectomy versus sham surgery for a degenerative meniscal tear. N Engl J Med. 2013;369(26):2515-24.',
+    'Sihvonen, R., Paavola, M., & Malmivaara, A. (2013). Arthroscopic partial meniscectomy versus sham surgery for a degenerative meniscal tear. New England Journal of Medicine, 369(26), 2515-2524.',
+    'Sihvonen et al. (2013). "Arthroscopic partial meniscectomy versus sham surgery for a degenerative meniscal tear." N Engl J Med.',
+    '**Sihvonen R et al.** *Arthroscopic partial meniscectomy versus sham surgery for a degenerative meniscal tear*. NEJM 2013',
+  ]) assert.match(refTitle(t) ?? '', want, t);
+  assert.equal(refTitle('Smith J, Jones K. N Engl J Med. 2013;369:1-9.'), null);
+  assert.equal(refTitle('Prabhath A, et al. Big D. Int J Pharm. 2018;544:358-371.'), null);
+  assert.equal(refTitle('Zaina, F., Carragee, E. (2016). ACL reconstruction. The Cochrane database of systematic reviews, 2016.'), null);
+  assert.equal(refTitle('American Academy of Orthopaedic Surgeons. Management of hip fractures in older adults. 2021.'), 'Management of hip fractures in older adults');
+});
+
+test('a reference with no number: found, wrong authors, or no such title', async () => {
+  const { a, v } = await run3([
+    '1. Sihvonen R, Paavola M, et al. Arthroscopic partial meniscectomy versus sham surgery for a degenerative meniscal tear. N Engl J Med. 2013;369(26):2515-24.',
+    '2. Carter J, Nguyen L. Arthroscopic partial meniscectomy versus sham surgery for a degenerative meniscal tear. JAMA. 2021;325:44-52.',
+    '3. Harlow T. Early meniscectomy halves the need for knee arthroplasty: a randomized trial. J Bone Joint Surg Am. 2019;101(4):301-9.',
+    '4. Fang Y. Stem cells restore cartilage in the ageing knee. J Orthop. 2020;1:1-9.',
+  ].join('\n'), 'It was "no better than those after a sham surgical procedure" [1]. Others agree [2, 3].');
+  assert.deepEqual(verdicts(a), { 'PMID 300': 'REAL', 'PMID 302': 'RETRACTED' });
+  assert.deepEqual(a.by_title.map((x) => x.verdict), ['TITLE_OTHER', 'TITLE_NOT_FOUND']);
+  assert.deepEqual(a.unverifiable, []);
+  assert.deepEqual(v.groups.find((g) => g.title === 'Look at these first').rows.map((r) => r.tag), ['Retracted', 'Wrong authors or year', 'Title not in PubMed']);
+  assert.match(v.groups[0].rows[1].say, /The authors and the year are different/);
+  assert.match(v.groups.find((g) => g.title === 'Found').rows[0].text, /^Found by its title: PMID 300/);
+  assert.equal(v.sentences[0].tag, 'Quote found');
+  assert.equal(v.summary[0], '1 of 4 citations found in PubMed with nothing wrong in the record; 1 with a title PubMed does not have, 1 with the wrong authors or year, 1 retracted.');
+  assert.match(doneLine(null, a), /^4 of 4 references with no number were looked up by title\./);
+});
+
+test('a reference with no number and no heading above it is still looked up; a wrong year is named', async () => {
+  const t = 'Findings are common.\n\n1. Englund M, Guermazi A. Incidental meniscal findings on knee MRI in middle-aged and elderly persons. N Engl J Med. 2017;359(11):1108-15.';
+  const a = await checkAnswer(t, null, { fetch: pubmedStub({ recs: R3 }), gap: 0 });
+  assert.deepEqual(a.by_title.map((x) => [x.verdict, x.differs]), [['TITLE_OTHER', { author: true, year: false }]]);
+});
+
+test('a title is "not checked" when PubMed errs, and the ask loop never looks titles up', async () => {
+  const good = pubmedStub({ recs: R3 }), ref = '1. Harlow T. Early meniscectomy halves the need for knee arthroplasty. J Bone Joint Surg Am. 2019;101(4):301-9.';
+  const { a } = await run3(ref, 'x [1].', { fetch: async (u) => (/%5Bti%5D/.test(u) ? { ok: true, status: 200, json: async () => ({ error: 'backend failed' }) } : good(u)) });
+  assert.deepEqual(a.by_title.map((x) => x.verdict), ['TITLE_NOT_CHECKED']);
+  const s = await run3(ref, 'x [1].', { strict: true });
+  assert.deepEqual(s.a.by_title, []); assert.equal(s.a.unverifiable.length, 1);
+});
+
+test('only titles of references go to PubMed: no sentence, no author, and nothing from an entry with a patient detail', async () => {
+  const seen = [], f = pubmedStub({ recs: R3 });
+  await run3('1. Quillfeather R. Zebrafish models of tendon healing. Tendon J. 2019;1:1-9.\n2. Clinic note MRN 48213. Secret surgical history of one person. 2020;1:1.', 'Marigold sentence stays here [1].', { fetch: (u) => { seen.push(decodeURIComponent(u)); return f(u); } });
+  assert.ok(seen.some((u) => /zebrafish\[ti\]/.test(u)));
+  assert.ok(!seen.some((u) => /marigold|quillfeather|secret|48213/i.test(u)));
 });

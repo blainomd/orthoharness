@@ -145,7 +145,7 @@ h3{font:400 24px/1.25 var(--serif);margin:28px 0 6px}
       <div><label for="scope">Where to look</label><select id="scope" name="scope"><option value="jbjs">Every JBJS journal</option><option value="ortho">Orthopaedic journals</option><option value="all">All of PubMed</option></select></div>
       <div><label for="since">Published since</label><input type="text" id="since" name="since" inputmode="numeric" maxlength="4" placeholder="any year"></div>
     </div>
-    <p class="note">Never type patient information. Your topic and the citation numbers go straight to PubMed, which sees them as if you searched there yourself. The answer stays in your browser.</p>
+    <p class="note">Never type patient information. Your topic, the citation numbers and the titles of references with no number go straight to PubMed, as if you searched there. The rest stays in your browser.</p>
     <div class="btns"><button class="btn p" id="go" type="submit">Check</button><button class="btn" id="stop" type="button" hidden>Stop</button></div>
   </form>
   <p id="say" class="note" role="status"></p>
@@ -161,14 +161,14 @@ h3{font:400 24px/1.25 var(--serif);margin:28px 0 6px}
 </div></section>
 <section class="low"><div class="w">
   <p class="k">What this is, and is not</p>
-  <p><strong>Checked:</strong> that each DOI and PMID is in PubMed, that it belongs to the title the answer gives, and that quoted words, numbers and signs are in that paper&apos;s abstract. By fixed rules in open code. No AI writes or judges anything here.</p>
-  <p><strong>Not checked:</strong> whether a real paper supports the claim, anything only in the full text, and sources with no DOI or PMID, which are listed. A topic search shows titles PubMed lists, sorted by its own publication types. The newest may not be typed yet.</p>
+  <p><strong>Checked:</strong> that each DOI and PMID is in PubMed, that it belongs to the title the answer gives, and that quoted words, numbers and signs are in that paper&apos;s abstract. A reference with no number is looked up by its title. By fixed rules in open code. No AI writes or judges anything here.</p>
+  <p><strong>Not checked:</strong> whether a real paper supports the claim, anything only in the full text, and sources named only in passing, such as (Smith, 2019), which are listed. A topic search shows titles PubMed lists, sorted by its own publication types. The newest may not be typed yet.</p>
   <p><strong>A flag is a reason to look, not a finding.</strong> A person still reads the paper. <a href="https://github.com/blainomd/orthoharness#how-the-check-works" target="_blank" rel="noopener">How each rule works</a>.</p>
 </div></section>
 </main>
 <footer><div class="w"><p>orthoharness · Apache-2.0 · a reference implementation, not a validated benchmark · <a href="/">home</a></p></div></footer>
 <script type="module">
-import { checkTopic, checkAnswer, answerView, doneLine, leftOutTitle, citesAllStrong, groundedPrompt, fetchAbstracts, personDetails, yearProblem } from '/topic.mjs?v=86da1b5fad45';
+import { checkTopic, checkAnswer, answerView, doneLine, leftOutTitle, citesAllStrong, groundedPrompt, fetchAbstracts, personDetails, yearProblem } from '/topic.mjs?v=013b689e3648';
 const $ = (s) => document.querySelector(s);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const out = $('#out'), go = $('#go'), stop = $('#stop'), say = $('#say');

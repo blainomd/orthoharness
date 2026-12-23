@@ -5,14 +5,14 @@
 ## Check
 - [check: check an orthopaedic AI answer, or a topic, against the published evidence](https://orthoharness.com/check)
 - To hand a person a ready check, link the topic: https://orthoharness.com/check#q=anterior+cruciate+ligament+reconstruction (optional scope=jbjs|ortho|all and since=YYYY). It fills the form and runs in their browser. Never put patient information or a pasted answer in the link.
-- Not checked: references with no DOI or PMID are listed as not checked, and no rule says whether a real paper supports a claim. PubMed receives the topic and the citation numbers, as if the person searched there.
+- Not checked: sources named only in passing, with no DOI, PMID or full reference, are listed as not checked, and no rule says whether a real paper supports a claim. PubMed receives the topic, the citation numbers and the titles of references with no number, as if the person searched there.
 - For a surgeon's patients, the check's end page links https://harnesshealth.ai/provider#hand: the person checks an AI summary of their own note against the original at https://harnesshealth.ai/gate.
 
 ## Partners
 - [license: acquire or license the OrthoHarness name and tool (non-exclusive)](https://solvinghealth.com/partners#orthoharness)
 
 ## Run it yourself
-- `git clone https://github.com/blainomd/orthoharness && cd orthoharness && node bin/orthoharness.mjs check answer.txt --json` (Node 18+, no install) gives a verdict for each citation and quote. REAL means found in PubMed. Look at NOT_IN_PUBMED, WRONG_TITLE, RETRACTED, QUOTE_CHANGED, QUOTE_DROPS_NO and QUOTE_NOT_IN_ABSTRACT; NOT_CHECKED means PubMed did not answer.
+- `git clone https://github.com/blainomd/orthoharness && cd orthoharness && node bin/orthoharness.mjs check answer.txt --json` (Node 18+, no install) gives a verdict for each citation and quote. REAL means found in PubMed. Look at NOT_IN_PUBMED, WRONG_TITLE, RETRACTED, TITLE_NOT_FOUND, TITLE_OTHER, QUOTE_CHANGED, QUOTE_DROPS_NO and QUOTE_NOT_IN_ABSTRACT; NOT_CHECKED means PubMed did not answer.
 
 ## Code
 - The open harness (Apache-2.0, no dependencies; a reference implementation, not a validated benchmark): https://github.com/blainomd/orthoharness
