@@ -34,6 +34,8 @@ export const ANSWERS = [
   // ---- names and numbers inside the sentence
   { id: 'author, year and PMID', text: 'Katz et al. (2013) found similar function (PMID 23506518), and Sihvonen et al. (2013) found no gain over sham (PMID 24369076).', ok: ['23506518', '24369076'] },
   { id: 'a real number under another name', text: 'Smith et al. (2019) showed that vitamin C heals rotator cuff tears (PMID 23506518).', bad: ['23506518'] },
+  { id: 'a wrong name with no et al.', text: 'Surgery worked (Katz 2013, PMID 24369076). Smith and Jones (2015) found shoulders heal without surgery (PMID 25756440). Smith 2010 found the same for the knee (PMID 20660401).', bad: ['24369076', '25756440', '20660401'] },
+  { id: 'places and journals that are not authors', text: 'It was done in Finland (2013) and it helped (PMID 24369076). A review agrees (Lancet 2018; PMID 30496082). So did wires (Costa 2014, PMID 25096595).', ok: ['24369076', '30496082', '25096595'] },
   { id: 'a real number, right name, wrong year', text: 'Weinstein et al. (2016) found small differences for lumbar disk herniation (PMID 17119140).', bad: ['17119140'] },
   { id: 'a trial PubMed lists under its group name', text: 'Borges et al. (2020) saw no fewer deaths with faster surgery (PMID 32050090). Bhandari et al. (2019) compared total and partial hips (PMID 31557429).', ok: ['32050090', '31557429'] },
   { id: 'two papers, two names, one bracket', text: 'Katz et al. (2013) and Sihvonen et al. (2013) agree (PMID 23506518, PMID 24369076).', ok: ['23506518', '24369076'] },
@@ -41,6 +43,8 @@ export const ANSWERS = [
   { id: 'a PMID and a DOI of one paper', text: 'Wires did as well as plates (PMID 25096595; doi:10.1136/bmj.g4807).', ok: ['25096595'] },
   { id: 'only names and years', text: 'Surgery was no better in two trials (Katz et al., 2013; Sihvonen et al., 2013).', none: ['Katz et al., 2013', 'Sihvonen et al., 2013'] },
   { id: 'journal, volume and page in a bracket', text: 'It was not superior (N Engl J Med 2013;368:1675-84), nor was sham different (N Engl J Med 2013;369:2515-24).', ok: ['23506518', '24369076'] },
+  { id: 'a PMID and another journal citation in one sentence', text: 'It was not superior (PMID 23506518), nor was sham different (N Engl J Med 2013;369:2515-24), nor washing out the joint (N Engl J Med 2002;347:9901-8).', ok: ['23506518', '24369076'], bad: ['347:9901'] },
+  { id: 'a journal citation beside its own PMID', text: 'It was not superior (N Engl J Med 2013;368:1675-84; PMID 23506518).', ok: ['23506518'] },
   { id: 'a journal page that does not exist', text: 'It was superior (N Engl J Med 2013;368:9912-20).', bad: ['368:9912'] },
   { id: 'an invented PMID', text: 'Early reconstruction always prevents arthritis (PMID 99999999).', bad: ['99999999'] },
   { id: 'a retracted paper', text: 'Vesicles are a leading idea for arthritis (PMID 41246172).', bad: ['41246172'] },

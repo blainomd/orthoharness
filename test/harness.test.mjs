@@ -474,7 +474,7 @@ test('an answer is checked with no topic: real is REAL, and nothing is said to b
   assert.deepEqual(verdicts(a), { 'PMID 100': 'REAL', '10.9999/none': 'NOT_IN_PUBMED' });
   assert.deepEqual(a.left_out, []);
   assert.equal(gateSentences('Surgery was "no better than those after a sham procedure" (PMID 100).', a)[0].verdict, 'KEPT');
-  assert.match(answerSummary(a)[0], /^1 of 2 citations found/);
+  assert.match(answerSummary(a)[0], /^1 of 2 citations is not in PubMed\. 1 is real\./);
 });
 
 test('a real number under another paper\'s title is caught, in a reference list, a link and a quoted title', async () => {
@@ -722,7 +722,7 @@ test('a reference with no number: found, wrong authors, or no such title', async
   assert.match(v.groups[0].rows[1].say, /The authors and the year are different/);
   assert.match(v.groups.find((g) => g.title === 'Found').rows[0].text, /^Found by its title: PMID 300/);
   assert.equal(v.sentences[0].tag, 'Quote found');
-  assert.equal(v.summary[0], '1 of 4 citations found in PubMed with nothing wrong in the record; 1 with a title PubMed does not have, 1 with the wrong authors or year, 1 retracted. This does not check what the answer says about it.');
+  assert.equal(v.summary[0], '3 of 4 citations need a look: 1 cited by a title PubMed does not have, 1 given the wrong authors or year, 1 retracted. 1 is real. This does not check what the answer says about it.');
   assert.match(doneLine(null, a), /^4 of 4 references with no number were looked up by title\./);
 });
 
