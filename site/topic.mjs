@@ -113,6 +113,8 @@ function record(s) {
     pmid: String(s.uid), title: String(s.title ?? '').replace(/<[^>]+>/g, ''), journal: s.source ?? '', year,
     design: designOf(s.pubtype), pubtypes: s.pubtype ?? [], doi: ids.doi ?? null,
     authors: (s.authors ?? []).map((a) => String(a.name ?? '').replace(/ [A-Z]{1,4}(?: (?:Jr|Sr|\d\w+))?$/, '')).filter(Boolean),
+    // Some trials are listed under a group and few or no people, so a person's name can't be held against the record.
+    group: (s.authors ?? []).some((a) => a.authtype === 'CollectiveName') && (s.authors ?? []).filter((a) => a.authtype !== 'CollectiveName').length < 3,
     pmc: /PMC\d+/.exec(ids.pmc ?? ids.pmcid ?? '')?.[0] ?? null, volume: String(s.volume ?? ''), page: String(s.pages ?? s.elocationid ?? '').split(/[-–]/)[0],
     retracted: (s.pubtype ?? []).includes('Retracted Publication'),
     url: `https://pubmed.ncbi.nlm.nih.gov/${s.uid}/`,
@@ -233,7 +235,7 @@ const REF_OPEN = /^\s*(?:\[\d{1,3}\]|\d{1,3}[.)])\s+\p{Lu}[\p{L}'’-]+(?: \p{Lu
 const CLAIMS = /(?:et al\.?|\(\d{4}\)|\b\p{Lu}{1,3}),? (?:\(\d{4}\),? )?(?:have |has |also |later )?(?:found|find|showed|shows?|reported|reports?|concluded|compared|randomi[sz]ed|demonstrated|observed|noted|suggest\w*|followed|studied|described|argued?)\b/u;
 const isEntry = (l) => REF_ENTRY.test(l) || (REF_OPEN.test(l) && /\b(?:19|20)\d{2}\b/.test(l) && !CLAIMS.test(l) && refTitle(l.replace(REF_LINE, '')) !== null);
 // "It heals. (PMID 1)" and "It heals. ([journal.org](https://...))" cite for the sentence before the bracket.
-const pullIn = (t) => t.replace(/([.!?])(["”]?)[ \t]+(\((?:(?:\[[^\]\n]*\]\(https?:[^)\s]+\)[,;]?[ \t]*)+|(?:PMIDs?\b|doi\b|https?:)[^()\n]*)\))\.?(?=\s|$)/gi, '$2 $3$1');
+const pullIn = (t) => t.replace(/([.!?])(["”]?)[ \t]+(\((?:(?:\[[^\]\n]*\]\(https?:(?:[^()\s]|\([^()\s]*\))+\)[,;]?[ \t]*)+|(?:PMIDs?\b|doi\b|https?:)[^()\n]*)\))\.?(?=\s|$)/gi, '$2 $3$1');
 // found: entry text -> PMID, for entries with no number that were matched by title.
 export function linkRefs(text, found = null) {
   const lines = String(text ?? '').replace(/\r/g, '').split('\n');
@@ -286,7 +288,7 @@ function nameRefs(body, refs) {
   return out;
 }
 const PMC = /\bPMC\d{4,9}\b/;
-const WEB = /(?:https?:\/\/|\bwww\.)[^\s<>"'“”\])]+/gi;
+const WEB = /(?:https?:\/\/|\bwww\.)(?:[^\s<>"'“”[\]()]|\([^\s()]*\))+/gi; // a link may hold (17)
 const webLink = (t) => t.replace(/[.,;:!?*_`]+$/, '');
 // Every source the answer names without a number we can look up, so none is skipped in silence.
 function unnumbered(linked) {
@@ -329,7 +331,7 @@ export function statedTitles(answer) {
     const named = fullRef(t) && refTitle(r.text) !== null;
     if (named) out.push({ ids, title: t });
   }
-  for (const m of String(answer ?? '').matchAll(/\[([^\]\n]{15,400})\]\((https?:\/\/[^)\s]+)\)( \[PMID \d+\])?/g)) {
+  for (const m of String(answer ?? '').matchAll(/\[([^\]\n]{15,400})\]\((https?:\/\/(?:[^()\s]|\([^()\s]*\))+)\)( \[PMID \d+\])?/g)) {
     const ids = extractIds(m[3] ?? m[2]);
     if (ids.pmids.length + ids.dois.length === 1 && wordy(m[1]) >= 4 && /\s/.test(m[1].trim())) out.push({ ids, title: m[1] });
   }
@@ -388,7 +390,7 @@ function sameWork(rec, title, entry) {
 }
 function whoAndWhen(rec, title, entry) {
   const rest = plain(entry).replace(plain(title), ' ');
-  const author = !rec.authors.length || rec.authors.flatMap((a) => [a, ...a.split(/[ -]/).filter((x) => x.length > 3)]).some((a) => plain(a).length > 1 && new RegExp(`(?:^|[^a-z])${plain(a).replace(/[^a-z' -]/g, '.')}(?:$|[^a-z])`).test(rest));
+  const author = !rec.authors.length || rec.group || rec.authors.flatMap((a) => [a, ...a.split(/[ -]/).filter((x) => x.length > 3)]).some((a) => plain(a).length > 1 && new RegExp(`(?:^|[^a-z])${plain(a).replace(/[^a-z' -]/g, '.')}(?:$|[^a-z])`).test(rest));
   const years = (rest.match(/\b(?:19|20)\d{2}\b/g) ?? []).map(Number);
   const year = !years.length || rec.year == null || years.some((y) => Math.abs(y - rec.year) <= 1);
   return { author, year };
@@ -405,7 +407,7 @@ function statedAuthors(line) {
 const NOT_PEOPLE = /\b(?:cochrane|nice|who|network|group|collaboration|association|academy|society|registry|med|surg|surgery|journal)\b/i;
 function fits(m, rec) {
   const real = new Set(rec.authors.flatMap(nameParts));
-  const author = !real.size || nameParts(m.text.replace(/\bet al\b|\band\b/g, ' ')).some((x) => real.has(x));
+  const author = !real.size || rec.group || nameParts(m.text.replace(/\bet al\b|\band\b/g, ' ')).some((x) => real.has(x));
   const year = m.year == null || rec.year == null || Math.abs(Number(m.year) - rec.year) <= 1;
   // Only "et al." is surely a person. "Finland (2013)" is not judged unless the year is wrong as well.
   if (author ? year : !/et al/.test(m.text) && (year || NOT_PEOPLE.test(m.text) || !/\p{Ll}/u.test(m.text))) return true;

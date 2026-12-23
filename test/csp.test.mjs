@@ -39,7 +39,9 @@ test('the check can reach PubMed (its module calls eutils through a template str
 
 test('own two feet: the door starts the job on this site, and the sibling link comes only after the result', () => {
   const home = pages[0], check = pages[1];
-  assert.match(home, /class="btn p" data-step="start" href="\/check"/);
+  // Since 2026-12-23 the home does the job itself; the full form stays one tap away.
+  assert.match(home, /<form id="f">[\s\S]*id="answer"[\s\S]*id="go"/);
+  assert.match(home, /<a data-step="start" href="\/check"/);
   assert.equal(host.hosting.redirects?.length || 0, 0, '/check is served here, not redirected away');
   const out = check.indexOf('id="out"'), sib = check.indexOf('https://decisionindex.com/ortho');
   assert.ok(out > 0 && sib > out, 'the decisionindex link sits after the result');
@@ -90,7 +92,7 @@ test('the check counts its job: start on submit, result when the answer shows, n
   for (const k of ['start', 'result', 'next']) assert.ok(existsSync(new URL(`../site/s/${k}.txt`, import.meta.url)), `site/s/${k}.txt exists`);
   for (const pg of pages) assert.ok(!/api\/arrive|estate-steps v1/.test(pg), 'no page names the shared counter');
   assert.ok(!/connect-src[^;]*solvinghealth\.com/.test(csp), 'connect-src no longer allows the shared counter host');
-  // One check, one start: the home button only opens /check, so the home counts next and partner clicks, not start.
+  // One check, one start: steps.js counts it when the form is sent, on either page, and no page counts it a second way.
   assert.ok(!/s==="start"/.test(pages[0]), 'home does not count start');
 });
 
