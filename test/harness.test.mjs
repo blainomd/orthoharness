@@ -722,7 +722,7 @@ test('a reference with no number: found, wrong authors, or no such title', async
   assert.match(v.groups[0].rows[1].say, /The authors and the year are different/);
   assert.match(v.groups.find((g) => g.title === 'Found').rows[0].text, /^Found by its title: PMID 300/);
   assert.equal(v.sentences[0].tag, 'Quote found');
-  assert.equal(v.summary[0], '1 of 4 citations found in PubMed with nothing wrong in the record; 1 with a title PubMed does not have, 1 with the wrong authors or year, 1 retracted.');
+  assert.equal(v.summary[0], '1 of 4 citations found in PubMed with nothing wrong in the record; 1 with a title PubMed does not have, 1 with the wrong authors or year, 1 retracted. This does not check what the answer says about it.');
   assert.match(doneLine(null, a), /^4 of 4 references with no number were looked up by title\./);
 });
 
