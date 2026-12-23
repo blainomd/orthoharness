@@ -596,7 +596,7 @@ const RX = {
   predict: /\b(predicts?|predicted|predictive|predictor|detects?|detecting|detection|identif(?:y|ies|ying) (?:individuals|patients|people|those)|diagnos\w*|early warning|your (?:risk|future))\b/i,
   intense: /\b(strongly|significantly|dramatically|substantially|clearly|proves?|proven|definitively|major)\b/i,
   doubt: /\b(no (?:evidence|link|effect|association|benefit|relationship)|debunk\w*|disprov\w*|a myth|does not (?:work|matter)|has no effect)\b/i,
-  effect: /\b(improv\w+|better|worse|superior|inferior|reduc\w+|increas\w+|decreas\w+|lower(?:s|ed)?|raises?|effective\w*|benefi\w+|works?|outperform\w*|risk)\b/i,
+  effect: /\b(improv\w+|better|worse|superior|inferior|reduc\w+|increas\w+|decreas\w+|lower(?:s|ed)?|raises?|effective\w*|benefi\w+|works?|risk)\b/i,
   hedge: /\b(may|might|could|suggests?|suggesting|associat\w+|linked|correlat\w+|modest\w*|small|weak|in (?:one|this|a) (?:study|cohort)|observational|not (?:yet )?(?:sufficient|proven|established))\b/i,
   modest: /\b(modest\w*|small(?:er)?|weak(?:ly)?|slight(?:ly)?)\b/i,
   limit: /(causal\w*|causation)\s+(?:cannot|could not|can ?not|was not|is not)\s+(?:be\s+)?(?:inferred|established|determined)|not (?:yet )?sufficient for individual|did not survive|no(?:t)? (?:statistically )?significant/i,
