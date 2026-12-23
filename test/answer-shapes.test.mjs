@@ -200,3 +200,13 @@ test('a wrong author is caught without "et al."; a place, a journal or a trial n
   const { v, verdicts } = await run('The work in Oakville (2013) helped people (PMID 4000001).');
   assert.deepEqual([verdicts, tags(v, 'Look at these first'), tags(v, 'Not checked')], [['REAL'], [], ['Check the author']]);
 });
+
+test('"and colleagues", "and coworkers", "& associates" and "Smith\'s group" are read like "et al."', async () => {
+  const ways = (n) => [`${n} and colleagues (2013) saw it`, `${n} and colleagues saw it`, `${n} and his coworkers (2013) saw it`, `${n} and co-workers 2013 saw it`, `In ${n} and associates (2013) it healed`, `It healed in the hands of ${n} and others (2013)`, `${n}'s group (2013) saw it`, `${n}’s team reported it`];
+  for (const t of [...ways('Patel').map((x) => `${x} (PMID 4000001).`), 'It heals (Patel & associates, 2013; PMID 4000001).']) assert.deepEqual((await run(t)).verdicts, ['OTHER_WORK'], t);
+  for (const t of [...ways('Karlin').map((x) => `${x} (PMID 4000001).`), 'It heals (Karlin & associates, 2013; PMID 4000001).', "Finland's study (2013) saw it (PMID 4000001).", 'Surgeons and others (2013) saw it (PMID 4000001).']) {
+    const { v, verdicts } = await run(t);
+    assert.deepEqual([verdicts, tags(v, 'Look at these first')], [['REAL'], []], t);
+  }
+  assert.match((await run('Patel and colleagues (2013) saw it (PMID 4000001).')).v.groups[0].rows[0].say, /^The answer names Patel and colleagues\. This paper is by Karlin and others\./);
+});

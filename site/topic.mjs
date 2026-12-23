@@ -186,24 +186,28 @@ function cleanDoi(raw) {
 // "Smith et al. (2019)", "(Smith & Jones, 2018; Lee 2021)": a source named by author and year.
 const NAME = String.raw`\p{Lu}[\p{L}'’\-]+(?: \p{Lu}[\p{L}'’\-]+)?`;
 const NOT_NAMES = /^(?:january|february|march|april|may|june|july|august|september|october|november|december|spring|summer|fall|autumn|winter|in|the|this|that|these|a|an|study|studies|trial|trials|review|guideline|guidelines|cohort|since|until|from|early|late|updated?|table|figure|phase|level|version|published|accessed|aaos|and|or)\b/i;
+// "Smith et al.", "Smith and colleagues", "Smith & coworkers"; and "Smith's group", where the word before may be a place.
+const AND_CO = String.raw`(?:et al\.?|(?:and|&) (?:his |her |their )?(?:colleagues|co-?workers|associates|co-?authors|co-?investigators|collaborators|others))`;
+const ET_AL = String.raw`(?:${AND_CO}|(?<=['’]s )(?:group|team|trial|study))`;
+const WITH_CO = new RegExp(AND_CO, 'i');
 export function authorYears(text) {
   const s = String(text ?? ''), out = [];
   const add = (t, index, name, year) => {
     // "In Katz et al. (2013)": the opening word is not part of the name.
     const lead = /^\p{Lu}[\p{L}'’-]+ /u.exec(name)?.[0];
-    if (lead && NOT_NAMES.test(lead) && /et al|&| and /.test(t)) { t = t.slice(lead.length); index += lead.length; name = name.slice(lead.length); }
+    if (lead && NOT_NAMES.test(lead) && (/&| and |['’]s /.test(t) || WITH_CO.test(t))) { t = t.slice(lead.length); index += lead.length; name = name.slice(lead.length); }
     if (!NOT_NAMES.test(name) && !out.some((o) => index < o.end && index + t.length > o.index)) out.push({ text: t, index, end: index + t.length, name: name.split(/[ ,]/)[0], year });
   };
-  for (const m of s.matchAll(new RegExp(String.raw`(${NAME})(?:,? et al\.?,?|(?:, ${NAME})*,? (?:and|&) ${NAME})?,? ?\(((?:19|20)\d{2})[a-z]?\)`, 'gu'))) add(m[0], m.index, m[1], m[2]);
+  for (const m of s.matchAll(new RegExp(String.raw`(${NAME})(?:,? ${ET_AL},?|(?:, ${NAME})*,? (?:and|&) ${NAME})?,? ?\(((?:19|20)\d{2})[a-z]?\)`, 'gu'))) add(m[0], m.index, m[1], m[2]);
   for (const m of s.matchAll(/\(([^()]{5,300})\)/g)) {
     let at = m.index + 1;
     for (const part of m[1].split(';')) {
-      const x = new RegExp(String.raw`^\s*(?:(?:see|e\.g\.|cf\.),? )?((${NAME})(?:,? et al\.?|(?:, ${NAME})*,? (?:and|&) ${NAME})?,? ((?:19|20)\d{2})[a-z]?)\s*(?:[,:]?\s*(?:PMID|doi|https?:|10\.\d|\[).*)?$`, 'u').exec(part);
+      const x = new RegExp(String.raw`^\s*(?:(?:see|e\.g\.|cf\.),? )?((${NAME})(?:,? ${ET_AL}|(?:, ${NAME})*,? (?:and|&) ${NAME})?,? ((?:19|20)\d{2})[a-z]?)\s*(?:[,:]?\s*(?:PMID|doi|https?:|10\.\d|\[).*)?$`, 'u').exec(part);
       if (x) add(x[1], at + part.indexOf(x[1]), x[2], x[3]);
       at += part.length + 1;
     }
   }
-  for (const m of s.matchAll(new RegExp(String.raw`(${NAME}) et al\.?,? ((?:19|20)\d{2})\b`, 'gu'))) add(m[0], m.index, m[1], m[2]);
+  for (const m of s.matchAll(new RegExp(String.raw`(${NAME}) ${ET_AL},? ((?:19|20)\d{2})\b`, 'gu'))) add(m[0], m.index, m[1], m[2]);
   return out.sort((a, b) => a.index - b.index);
 }
 // Some journal links hold the DOI in another form. Only links whose DOI is certain are read this way.
@@ -404,16 +408,16 @@ function statedAuthors(line) {
   const out = authorYears(line);
   // "Smith 2013 found ..."
   for (const m of line.matchAll(new RegExp(String.raw`(${NAME}) ((?:19|20)\d{2})[a-z]?(?=[\s,])`, 'gu'))) if (REPORTS.test(line.slice(m.index + m[0].length)) && !NOT_NAMES.test(m[1]) && !out.some((o) => m.index < o.end && m.index + m[0].length > o.index)) out.push({ text: m[0], index: m.index, end: m.index + m[0].length, year: m[2] });
-  for (const m of line.matchAll(new RegExp(String.raw`(${NAME}) et al\.?`, 'gu'))) if (!out.some((o) => m.index < o.end && m.index + m[0].length > o.index)) out.push({ text: m[0], index: m.index, end: m.index + m[0].length, year: null });
+  for (const m of line.matchAll(new RegExp(String.raw`(${NAME}) ${ET_AL}(?![\p{L}-])`, 'gu'))) if (!out.some((o) => m.index < o.end && m.index + m[0].length > o.index)) out.push({ text: m[0], index: m.index, end: m.index + m[0].length, year: null });
   return out.sort((a, b) => a.index - b.index);
 }
-const NOT_PEOPLE = /\b(?:cochrane|nice|who|network|group|collaboration|association|academy|society|registry|med|surg|surgery|journal)\b/i;
+const NOT_PEOPLE = /\b(?:surgeons?|patients?|researchers?|authors?|investigators?|doctors?|clinicians?|experts?|reviewers?|cochrane|nice|who|network|group|collaboration|association|academy|society|registry|med|surg|surgery|journal)\b/i;
 // "(Finland, 2013)", "(Lancet 2018)", "(METEOR 2013)" name a place, a journal or a trial. Those are never judged as people.
 const PLACES = new Set('scandinavia scandinavian europe european asia asian africa african america american britain british england english scotland wales nordic boston chicago toronto london oslo helsinki california texas florida ontario medicare medicaid medline embase pubmed'.split(' '));
 try { const d = new Intl.DisplayNames(['en'], { type: 'region' }); for (let a = 65; a < 91; a++) for (let b = 65; b < 91; b++) { const c = String.fromCharCode(a, b), n = d.of(c); if (n && n !== c) for (const w of plain(n).split(/[^a-z]+/)) if (w.length > 3) PLACES.add(w); } } catch { /* the short list above still holds */ }
 const JOURNAL_WORDS = new Set([...Object.values(SCOPES).flatMap((x) => x.journals).flatMap((x) => plain(x).split(/[^a-z]+/)).filter((w) => w.length > 3), 'lancet', 'nature', 'science', 'cureus', 'injury', 'medicine', 'cochrane', 'orthopedics', 'orthopaedics']);
 const EPONYM = /^(?:bankart|colles|smith|hill|sachs|achilles|baker|jones|lisfranc|perthes|dupuytren|osgood|schlatter|charcot|ilizarov|latarjet|weber|garden|salter|harris)$/i;
-const notPerson = (text, rec) => NOT_PEOPLE.test(text) || (text.match(/\p{Lu}[\p{L}'’-]+/gu) ?? []).some((w) => {
+const notPerson = (text, rec) => NOT_PEOPLE.test(text) || (text.match(/\p{Lu}[\p{L}'’-]+/gu) ?? []).map((w) => w.replace(/['’]s$/, '')).some((w) => {
   const x = plain(w);
   return !/\p{Ll}/u.test(w) || /\p{Ll}\p{Lu}/u.test(w.replace(/^(?:Mac|Mc|De|Di|Du|La|Le|Van)(?=\p{Lu})/u, '')) || PLACES.has(x) || JOURNAL_WORDS.has(x) || (FIELD.test(w) && !EPONYM.test(w)) || titleWords(rec.title).includes(x);
 });
@@ -421,13 +425,13 @@ const REPORTS = /^[\s,]*(?:also |later |then |have |has |had )?(?:found|saw|show
 // null when the name and year fit the record, or cannot be judged. soft: it may not be a person, so the page asks and does not accuse.
 function misnamed(m, rec) {
   const real = new Set(rec.authors.flatMap(nameParts));
-  const author = !real.size || rec.group || nameParts(m.text.replace(/\bet al\b|\band\b/g, ' ')).some((x) => real.has(x));
+  const author = !real.size || rec.group || nameParts(m.text.replace(new RegExp(ET_AL, 'g'), ' ').replace(/\band\b/g, ' ')).some((x) => real.has(x));
   const year = m.year == null || rec.year == null || Math.abs(Number(m.year) - rec.year) <= 1;
   if (author) return year ? null : { said: m.text };
-  const etal = /et al/.test(m.text);
-  if (etal ? NOT_PEOPLE.test(m.text) && year : notPerson(m.text, rec)) return null;
+  const etal = WITH_CO.test(m.text), name = m.text.replace(new RegExp(ET_AL, 'g'), ' ');
+  if (etal ? NOT_PEOPLE.test(name) && year : notPerson(name, rec)) return null;
   const who = m.text.replace(/[\s,(]*(?:19|20)\d{2}[a-z]?\)?$/, '').replace(/,$/, '').trim();
-  const sure = etal || !year || /&| and /.test(m.text) || !m.text.endsWith(')') || REPORTS.test(m.after ?? '') || /\b(?:by|per|see)\s+$/i.test(m.lead ?? '');
+  const sure = etal || !year || /&| and /.test(m.text) || !m.text.endsWith(')') || /['’]s /.test(m.text) || REPORTS.test(m.after ?? '') || /\b(?:by|per|see)\s+$/i.test(m.lead ?? '');
   return { said: m.text, ...(year ? { who } : {}), ...(sure ? {} : { soft: true }) };
 }
 const fits = (m, rec) => !misnamed(m, rec);
