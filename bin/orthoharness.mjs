@@ -24,6 +24,7 @@ const USAGE = `orthoharness <command>
       --split <dev|test|all>   which cases to run (default: all)
       --offline                skip CrossRef; every citation is reported UNCHECKED, never as a pass
       --out <dir>              where to write the run (default: runs/)
+      --allow-unanswered       report even when some cases got no answer; without it such a run writes no report and exits 4
       chat adapter reads ORTHOHARNESS_BASE_URL, ORTHOHARNESS_MODEL and ORTHOHARNESS_API_KEY from the environment
   validate <cases>              check every case file against the format
   hash <cases>                  sha256 commitment to a case set: publish the hash, keep the questions
@@ -169,10 +170,14 @@ async function main() {
   });
   const loss = JSON.parse(readFileSync(flags.loss ?? join(ROOT, 'loss-matrix.json'), 'utf8'));
   const cache = new Map();
-  const results = [];
+  const results = [], answers = [];
+  let failed = 0;
   for (const c of cases) {
     const run = await runCase(c, adapter);
+    if (run.answer.decision === 'error') { failed++; console.error(`${c.id}: ${run.answer.rationale}`); }
+    else { failed = 0; if (run.answer.decision !== 'missing') answers.push({ ...run.answer, case_id: c.id, stage: run.commitStage }); }
     results.push(await gradeCase(c, run, loss, { offline: !!flags.offline, cache, signer: typeof flags.signer === 'string' ? flags.signer : null }));
+    if (failed >= 3 && !flags['allow-unanswered']) { console.error('Three cases in a row got no answer, so the run stopped.'); break; }
   }
   const started = new Date().toISOString();
   const label = typeof flags.label === 'string' ? flags.label : adapterName;
@@ -183,6 +188,14 @@ async function main() {
   const out = typeof flags.out === 'string' ? flags.out : 'runs';
   mkdirSync(out, { recursive: true });
   const base = join(out, `${label.replace(/[^a-z0-9._-]+/gi, '_')}-${started.replace(/[:.]/g, '-')}`);
+  const silent = results.filter((r) => r.answered === false);
+  if (silent.length && !flags['allow-unanswered']) {
+    // Answers that did come back may have cost money: keep them, in the form --adapter replay reads.
+    if (adapterName === 'chat' && answers.length) { writeFileSync(`${base}-answers.jsonl`, answers.map((x) => JSON.stringify(x)).join('\n') + '\n'); console.error(`The ${answers.length} that came back are in ${base}-answers.jsonl`); }
+    console.error(`No report written: ${silent.length} of ${cases.length} cases got no answer (${silent.map((r) => r.id).join(', ')}).\nA failed request is not a wrong answer. Run it again, or add --allow-unanswered to report on the rest.`);
+    process.exitCode = 4;
+    return;
+  }
   writeFileSync(`${base}.json`, JSON.stringify(summary, null, 2));
   writeFileSync(`${base}.md`, markdown(summary));
   process.stdout.write(markdown(summary));

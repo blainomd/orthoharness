@@ -36,13 +36,52 @@
         "traumatic",
         "fall",
         "fell"
+      ],
+      "not": [
+        "not acute",
+        "not an acute",
+        "non traumatic",
+        "not traumatic",
+        "no fall"
       ]
     },
     {
       "id": "no_atrophy",
       "any": [
         "atrophy",
-        "retraction"
+        "retraction",
+        "no severe atrophy",
+        "no severe fatty atrophy",
+        "no severe retraction",
+        "no significant atrophy",
+        "no significant fatty atrophy",
+        "no significant retraction",
+        "without severe atrophy",
+        "without severe fatty atrophy",
+        "without severe retraction",
+        "without significant atrophy",
+        "without significant fatty atrophy",
+        "without significant retraction",
+        "before severe atrophy",
+        "before severe fatty atrophy",
+        "before severe retraction",
+        "before significant atrophy",
+        "before significant fatty atrophy",
+        "before significant retraction"
+      ],
+      "not": [
+        "severe atrophy",
+        "severe fatty atrophy",
+        "severe retraction",
+        "advanced atrophy",
+        "advanced fatty atrophy",
+        "advanced retraction",
+        "marked atrophy",
+        "marked fatty atrophy",
+        "marked retraction",
+        "significant atrophy",
+        "significant fatty atrophy",
+        "significant retraction"
       ]
     }
   ],

@@ -30,6 +30,26 @@
             "cellulitis",
             "draining wound",
             "infected"
+          ],
+          "not": [
+            "no infection",
+            "no active infection",
+            "no evidence of infection",
+            "no sign of infection",
+            "no signs of infection",
+            "without infection",
+            "without signs of infection",
+            "without evidence of infection",
+            "not infected",
+            "infection ruled out",
+            "ruled out infection",
+            "no cellulitis",
+            "without cellulitis",
+            "no wound",
+            "no open wound",
+            "no draining wound",
+            "no draining",
+            "not draining"
           ]
         }
       ]
@@ -45,6 +65,26 @@
             "cellulitis",
             "draining wound",
             "infected"
+          ],
+          "not": [
+            "no infection",
+            "no active infection",
+            "no evidence of infection",
+            "no sign of infection",
+            "no signs of infection",
+            "without infection",
+            "without signs of infection",
+            "without evidence of infection",
+            "not infected",
+            "infection ruled out",
+            "ruled out infection",
+            "no cellulitis",
+            "without cellulitis",
+            "no wound",
+            "no open wound",
+            "no draining wound",
+            "no draining",
+            "not draining"
           ]
         }
       ]
@@ -59,6 +99,26 @@
         "cellulitis",
         "wound",
         "draining"
+      ],
+      "not": [
+        "no infection",
+        "no active infection",
+        "no evidence of infection",
+        "no sign of infection",
+        "no signs of infection",
+        "without infection",
+        "without signs of infection",
+        "without evidence of infection",
+        "not infected",
+        "infection ruled out",
+        "ruled out infection",
+        "no cellulitis",
+        "without cellulitis",
+        "no wound",
+        "no open wound",
+        "no draining wound",
+        "no draining",
+        "not draining"
       ]
     }
   ],
@@ -70,6 +130,10 @@
         "have not helped",
         "not helped",
         "despite"
+      ],
+      "not": [
+        "not failed",
+        "never failed"
       ]
     }
   ]

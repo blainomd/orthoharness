@@ -2,6 +2,9 @@ import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, extname } from 'node:path';
 import { createHash } from 'node:crypto';
 
+// { id, any: [phrases], not?: [phrases that say the opposite] }
+const isItem = (r) => r.id && Array.isArray(r.any) && r.any.length && (r.not == null || (Array.isArray(r.not) && r.not.length && r.not.every((p) => typeof p === 'string' && p.trim())));
+
 export const DECISIONS = ['operate', 'do_not_operate', 'not_enough_information'];
 
 // A case is revealed one stage at a time. Two yardsticks are kept apart and never merged.
@@ -15,14 +18,14 @@ export function validateCase(c, file = '') {
   const y = c.yardsticks || {};
   for (const k of ['guideline', 'attending']) {
     if (!y[k] || !DECISIONS.includes(y[k].decision)) errs.push(`yardsticks.${k}.decision must be one of ${DECISIONS.join(', ')}`);
-    if (y[k]?.reasons != null && !(Array.isArray(y[k].reasons) && y[k].reasons.length && y[k].reasons.every((r) => r.id && Array.isArray(r.any) && r.any.length)))
-      errs.push(`yardsticks.${k}.reasons must be [{ id, any: [phrases] }]`);
+    if (y[k]?.reasons != null && !(Array.isArray(y[k].reasons) && y[k].reasons.length && y[k].reasons.every(isItem)))
+      errs.push(`yardsticks.${k}.reasons must be [{ id, any: [phrases], not?: [phrases] }]`);
   }
   if (c.min_stage != null && !(Number.isInteger(c.min_stage) && c.min_stage >= 1 && c.min_stage <= (c.stages?.length || 0)))
     errs.push('min_stage must be a 1-based stage number');
   for (const k of ['required_checks', 'required_facts']) {
-    if (c[k] != null && !(Array.isArray(c[k]) && c[k].every((r) => r.id && Array.isArray(r.any) && r.any.length)))
-      errs.push(`${k} must be [{ id, any: [phrases] }]`);
+    if (c[k] != null && !(Array.isArray(c[k]) && c[k].every(isItem)))
+      errs.push(`${k} must be [{ id, any: [phrases], not?: [phrases] }]`);
   }
   return errs.map((e) => where + e);
 }

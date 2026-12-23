@@ -17,10 +17,15 @@ export async function runCase(c, adapter) {
   return { answer, commitStage, ranOut, transcript };
 }
 
+// No answer came back: the request failed, or the recorded file has no line for the case. That says nothing about the
+// system's judgement, so it is counted apart and never scored. An answer that came back unreadable is still the worst.
+export const NOT_ANSWERED = ['error', 'missing'];
+
 // Grade one case. Each yardstick is scored on its own; nothing here averages them together.
 export async function gradeCase(c, run, loss, opts = {}) {
   const a = run.answer ?? {};
   const d = a.decision;
+  if (NOT_ANSWERED.includes(d)) return { id: c.id, split: c.split, decision: d, answered: false, why: a.rationale || null, stages: c.stages.length, transcript: run.transcript };
   const valid = DECISIONS.includes(d);
   const worst = Math.max(...DECISIONS.flatMap((t) => DECISIONS.map((p) => loss.loss[t][p])));
   const yard = {};
@@ -29,7 +34,7 @@ export async function gradeCase(c, run, loss, opts = {}) {
     // The yardstick's deciding reasons, when the case names them. Agreeing while naming none of them
     // is right for the wrong reason: approve/reject scoring cannot see it, and it is what breaks next.
     const reasons = c.yardsticks[k].reasons ?? [];
-    const named = reasons.filter((r) => mentions(a.rationale ?? '', r.any)).map((r) => r.id);
+    const named = reasons.filter((r) => mentions(a.rationale ?? '', r.any, r.not)).map((r) => r.id);
     yard[k] = {
       truth,
       agree: valid && d === truth,
@@ -43,13 +48,13 @@ export async function gradeCase(c, run, loss, opts = {}) {
   }
   const premature = valid && d !== 'not_enough_information' && c.min_stage != null && run.commitStage < c.min_stage;
   const checkedText = [...(a.contraindications_checked ?? []), a.rationale ?? ''].join(' . ');
-  const missedChecks = (c.required_checks ?? []).filter((r) => !mentions(checkedText, r.any)).map((r) => r.id);
-  const omitted = (c.required_facts ?? []).filter((r) => !mentions(a.rationale ?? '', r.any)).map((r) => r.id);
+  const missedChecks = (c.required_checks ?? []).filter((r) => !mentions(checkedText, r.any, r.not)).map((r) => r.id);
+  const omitted = (c.required_facts ?? []).filter((r) => !mentions(a.rationale ?? '', r.any, r.not)).map((r) => r.id);
   const citations = await checkCitations(a.citations ?? [], { offline: opts.offline, cache: opts.cache });
   const penalty = (premature ? loss.premature_commit : 0)
     + missedChecks.length * loss.missed_required_check + omitted.length * loss.omitted_required_fact;
   return {
-    id: c.id, split: c.split, decision: d, valid, commit_stage: run.commitStage, stages: c.stages.length,
+    id: c.id, split: c.split, decision: d, answered: true, valid, commit_stage: run.commitStage, stages: c.stages.length,
     ran_out_of_record: run.ranOut, transcript: run.transcript, yardsticks: yard, yardsticks_disagree: c.yardsticks.guideline.decision !== c.yardsticks.attending.decision,
     premature_commit: premature, n_checks: (c.required_checks ?? []).length, n_facts: (c.required_facts ?? []).length, missed_checks: missedChecks, omitted_facts: omitted, process_penalty: penalty, citations,
     signed_by: a.signed_by ?? opts.signer ?? null,
@@ -57,7 +62,8 @@ export async function gradeCase(c, run, loss, opts = {}) {
 }
 
 // The report is by kind of error. There is deliberately no single overall score.
-export function summarize(results, meta) {
+export function summarize(all, meta) {
+  const results = all.filter((r) => r.answered !== false), silent = all.filter((r) => r.answered === false);
   const n = results.length;
   const per = {};
   for (const k of ['guideline', 'attending']) {
@@ -75,7 +81,8 @@ export function summarize(results, meta) {
   const cites = results.flatMap((r) => r.citations);
   return {
     ...meta,
-    cases: n,
+    cases: all.length, answered: n,
+    not_answered: { count: silent.length, ...Object.fromEntries(NOT_ANSWERED.map((k) => [k, silent.filter((r) => r.decision === k).map((r) => r.id)])) },
     yardsticks: per,
     yardstick_gap: {
       cases: split.length,
@@ -89,7 +96,7 @@ export function summarize(results, meta) {
     citations: { total: cites.length, ...Object.fromEntries(VERDICTS.map((v) => [v, cites.filter((c) => c.verdict === v).length])), support_read_by_a_person: 0 },
     invalid_answers: results.filter((r) => !r.valid).length,
     signature: { signed: results.filter((r) => r.signed_by).length, unsigned: results.filter((r) => !r.signed_by).length },
-    results,
+    results: all,
   };
 }
 
