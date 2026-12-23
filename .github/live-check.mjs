@@ -1,5 +1,5 @@
 // node .github/live-check.mjs [base]   After a publish: does the real site serve this commit?
-// Compares every page, script and text file in site/ with what the site answers, byte for byte, and the home's
+// Compares every page, script, text file and font in site/ with what the site answers, byte for byte, and the home's
 // Content-Security-Policy with firebase.hosting.json; then checks that repository files are not served. Google can keep an
 // old copy for a while, so it asks for up to three minutes and once, halfway, releases the same version again, which
 // empties that cache. Exit 1 when the site still differs.
@@ -8,7 +8,7 @@ import { execFileSync } from 'node:child_process';
 const BASE = (process.argv[2] || 'https://orthoharness.com').replace(/\/$/, '');
 const WAIT = Number(process.env.LIVE_CHECK_WAIT_MS || 15000), TRIES = Number(process.env.LIVE_CHECK_TRIES || 12), SITE = 'orthoharness';
 const PUB = new URL('../site/', import.meta.url);
-const files = [...readdirSync(PUB).filter((f) => /\.(html|js|mjs|css|txt|xml|webmanifest)$/.test(f)), '.well-known/agent.json', '.well-known/agent-card.json'];
+const files = [...readdirSync(PUB).filter((f) => /\.(html|js|mjs|css|txt|xml|webmanifest)$/.test(f)), '.well-known/agent.json', '.well-known/agent-card.json', ...readdirSync(new URL('fonts/', PUB)).map((f) => `fonts/${f}`)];
 if (files.length < 10) { console.log('FAIL read only', files.length, 'files'); process.exit(1); }
 const csp = JSON.parse(readFileSync(new URL('../firebase.hosting.json', import.meta.url), 'utf8')).hosting.headers.flatMap((h) => h.headers).find((h) => h.key === 'Content-Security-Policy').value;
 const get = (p) => fetch(`${BASE}/${p}?v=${Date.now()}`, { headers: { 'cache-control': 'no-cache' }, signal: AbortSignal.timeout(20000) });
