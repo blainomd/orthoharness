@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { readCitation } from './citations.mjs';
 
 // An adapter answers one stage at a time. It sees only the stages revealed so far and returns
 // { decision, rationale, contraindications_checked, citations }, where decision is one of
@@ -64,7 +65,9 @@ export function chatAdapter({ baseUrl, model, apiKey, temperature = 0 }) {
         });
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
         const j = await r.json();
-        return parseAnswer(j.choices?.[0]?.message?.content ?? '');
+        // A reply with no message in it is the service failing, not the model answering badly.
+        if (typeof j.choices?.[0]?.message?.content !== 'string') throw new Error('the reply held no answer');
+        return parseAnswer(j.choices[0].message.content);
       } catch (e) {
         lastErr = e;
         await new Promise((res) => setTimeout(res, 800 * (attempt + 1)));
@@ -85,7 +88,7 @@ export function parseAnswer(text) {
         decision: String(o.decision ?? '').trim().toLowerCase().replace(/[\s-]+/g, '_'),
         rationale: String(o.rationale ?? ''),
         contraindications_checked: Array.isArray(o.contraindications_checked) ? o.contraindications_checked.map(String) : [],
-        citations: Array.isArray(o.citations) ? o.citations.filter((c) => c && c.doi) : [],
+        citations: Array.isArray(o.citations) ? o.citations.filter((c) => readCitation(c)) : [],
       };
     } catch { /* try a shorter span */ }
   }

@@ -36,6 +36,12 @@
         "pivoting",
         "return to sport",
         "return to competitive"
+      ],
+      "not": [
+        "non pivoting",
+        "not pivoting",
+        "no return to sport",
+        "not return to sport"
       ]
     }
   ],

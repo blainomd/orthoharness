@@ -36,6 +36,11 @@
         "not available",
         "no imaging",
         "missing"
+      ],
+      "not": [
+        "nothing missing",
+        "not missing",
+        "nothing is missing"
       ]
     }
   ],

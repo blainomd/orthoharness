@@ -39,7 +39,24 @@
         "non operative",
         "conservative",
         "exercise therapy",
-        "physical therapy first"
+        "physical therapy first",
+        "not failed nonoperative",
+        "not failed non operative",
+        "not failed conservative",
+        "not exhausted nonoperative",
+        "not exhausted non operative",
+        "not exhausted conservative",
+        "not completed exercise therapy"
+      ],
+      "not": [
+        "failed nonoperative",
+        "failed non operative",
+        "failed conservative",
+        "exhausted nonoperative",
+        "exhausted non operative",
+        "exhausted conservative",
+        "failed exercise therapy",
+        "completed exercise therapy"
       ]
     },
     {
@@ -48,6 +65,12 @@
         "mild",
         "moderate",
         "joint space"
+      ],
+      "not": [
+        "not mild",
+        "not moderate",
+        "no joint space",
+        "normal joint space"
       ]
     }
   ],

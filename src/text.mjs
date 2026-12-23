@@ -20,8 +20,17 @@ export function coverage(title, claim) {
   for (const w of t) if (c.has(w)) hit++;
   return hit / t.size;
 }
-// True when any of the phrases appears in the text (phrase match on normalized text).
-export function mentions(text, phrases) {
+// Every place a phrase appears, on whole words of the normalized text.
+function places(hay, phrase) {
+  const p = ` ${normalize(phrase)} `, out = [];
+  if (p.trim()) for (let i = hay.indexOf(p); i >= 0; i = hay.indexOf(p, i + 1)) out.push([i, i + p.length]);
+  return out;
+}
+// True when any of the phrases appears in the text. `not` lists phrases that say the opposite: "displaced" inside
+// "non-displaced" does not count, while a "displaced" elsewhere in the text still does. The list belongs to the case,
+// because "no locking" is the right check in one case and the wrong fact in another.
+export function mentions(text, phrases, not = []) {
   const hay = ` ${normalize(text)} `;
-  return phrases.some((p) => hay.includes(` ${normalize(p)} `));
+  const opposite = not.flatMap((p) => places(hay, p));
+  return phrases.some((p) => places(hay, p).some(([a, b]) => !opposite.some(([x, y]) => x <= a && b <= y)));
 }

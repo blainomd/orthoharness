@@ -146,6 +146,12 @@ node bin/orthoharness.mjs delta examples/draft.txt examples/signed.txt --case de
 
 Each run writes `runs/<label>-<time>.json` (every case, every verdict) and a `.md` report.
 
+A failed request is not a wrong answer. If any case gets no answer, because the request failed or the answers file has no
+line for it, the run writes no report and exits 4. The answers a chat run did get are saved, ready for `--adapter replay`.
+`--allow-unanswered` reports on the rest: the missing cases are named at the top and left out of every count. A reply that
+came back but can't be read still takes the worst loss. A citation with no DOI is listed as `NO_DOI`, never dropped and
+never passed.
+
 ## Put cases in front of a panel
 
 `screen` looks for likely identifiers, `packet` makes one offline page a surgeon reads blind, and `tally` counts the
@@ -171,7 +177,7 @@ One JSON file per case. See `cases/demo/` for seven complete examples.
     "attending": { "decision": "do_not_operate", "note": "…",
                    "reasons": [{ "id": "active_infection", "any": ["infection", "cellulitis"] }] }
   },
-  "required_checks": [{ "id": "active_infection", "any": ["infection", "cellulitis", "wound"] }],
+  "required_checks": [{ "id": "active_infection", "any": ["infection", "cellulitis", "wound"], "not": ["no infection"] }],
   "required_facts":  [{ "id": "failed_nonoperative", "any": ["failed", "despite"] }]
 }
 ```
@@ -182,6 +188,10 @@ One JSON file per case. See `cases/demo/` for seven complete examples.
 - `required_checks` and `required_facts` match whole phrases in the answer. That is crude on
   purpose and easy to replace: a reader, or a second grader, can take its place. The point is that
   the route and the omissions are scored at all.
+- `not` (optional, beside `any`) lists phrases that say the opposite, such as `"non displaced"` for `"displaced"`. Words
+  inside one of them earn nothing; the same word elsewhere in the answer still counts. Only the listed opposites are
+  caught. They are listed case by case because "no locking" is the right check in one case and "no infection" is the
+  wrong fact in another. The demo cases show both.
 - `reasons` (optional, per yardstick) names what that yardstick decided on. An answer that reaches
   the same decision but whose rationale names none of the reasons is reported as **right for the
   wrong reason**. A ticked contraindication list does not count: only the rationale is read, so an

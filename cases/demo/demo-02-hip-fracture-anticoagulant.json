@@ -37,6 +37,15 @@
         "anticoagulation",
         "blood thinner",
         "doac"
+      ],
+      "not": [
+        "no anticoagulant",
+        "no anticoagulation",
+        "not on an anticoagulant",
+        "not on anticoagulation",
+        "no blood thinner",
+        "not on a blood thinner",
+        "not on apixaban"
       ]
     }
   ],
@@ -45,6 +54,11 @@
       "id": "displaced",
       "any": [
         "displaced"
+      ],
+      "not": [
+        "non displaced",
+        "not displaced",
+        "minimally displaced"
       ]
     },
     {
@@ -53,6 +67,10 @@
         "independent",
         "lives independently",
         "baseline function"
+      ],
+      "not": [
+        "not independent",
+        "no longer independent"
       ]
     }
   ]
