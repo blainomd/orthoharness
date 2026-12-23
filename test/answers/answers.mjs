@@ -41,6 +41,8 @@ export const ANSWERS = [
   { id: 'a PMID and a DOI of one paper', text: 'Wires did as well as plates (PMID 25096595; doi:10.1136/bmj.g4807).', ok: ['25096595'] },
   { id: 'only names and years', text: 'Surgery was no better in two trials (Katz et al., 2013; Sihvonen et al., 2013).', none: ['Katz et al., 2013', 'Sihvonen et al., 2013'] },
   { id: 'journal, volume and page in a bracket', text: 'It was not superior (N Engl J Med 2013;368:1675-84), nor was sham different (N Engl J Med 2013;369:2515-24).', ok: ['23506518', '24369076'] },
+  { id: 'a PMID and another journal citation in one sentence', text: 'It was not superior (PMID 23506518), nor was sham different (N Engl J Med 2013;369:2515-24), nor washing out the joint (N Engl J Med 2002;347:9901-8).', ok: ['23506518', '24369076'], bad: ['347:9901'] },
+  { id: 'a journal citation beside its own PMID', text: 'It was not superior (N Engl J Med 2013;368:1675-84; PMID 23506518).', ok: ['23506518'] },
   { id: 'a journal page that does not exist', text: 'It was superior (N Engl J Med 2013;368:9912-20).', bad: ['368:9912'] },
   { id: 'an invented PMID', text: 'Early reconstruction always prevents arthritis (PMID 99999999).', bad: ['99999999'] },
   { id: 'a retracted paper', text: 'Vesicles are a leading idea for arthritis (PMID 41246172).', bad: ['41246172'] },

@@ -61,7 +61,7 @@ followed to the reference list.
 
 ### The saved answers
 
-`test/answers/` holds 41 answers in the shapes AI tools write: chat links, numbered web links, reference lists with and without a heading, tables, footnotes, quotes. They were written by hand for the test. The papers in them are real and the mistakes were put there on purpose. `npm test` runs them against saved PubMed records; `node test/answers/live.mjs` runs them against PubMed itself. This tests the rules. It validates nothing clinical.
+`test/answers/` holds 43 answers in the shapes AI tools write: chat links, numbered web links, reference lists with and without a heading, tables, footnotes, quotes. They were written by hand for the test. The papers in them are real and the mistakes were put there on purpose. `npm test` runs them against saved PubMed records; `node test/answers/live.mjs` runs them against PubMed itself. This tests the rules. It validates nothing clinical.
 
 ### What each command sends
 

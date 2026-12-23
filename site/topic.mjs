@@ -287,6 +287,10 @@ function nameRefs(body, refs) {
   }
   return out;
 }
+// Directly beside a PMID or DOI, a link or a journal citation is that paper's own; elsewhere in the sentence it is another source.
+const gapOnly = (t) => t != null && !/\p{L}/u.test(t.replace(/\b(?:available|at|from|link|full|text|url|doi|pmid)\b/gi, ''));
+const besideNumber = (line, at, len) => gapOnly(/(?:PMID:?\s*\d+|\b10\.\d{4,9}\/\S+)((?:(?!PMID|\b10\.\d{4,9}\/)[\s\S])*)$/i.exec(line.slice(0, at))?.[1])
+  || gapOnly(/^([\s\S]*?)(?:PMID:?\s*\d|\b10\.\d{4,9}\/)/i.exec(line.slice(at + len))?.[1]);
 const PMC = /\bPMC\d{4,9}\b/;
 const WEB = /(?:https?:\/\/|\bwww\.)(?:[^\s<>"'“”[\]()]|\([^\s()]*\))+/gi; // a link may hold (17)
 const webLink = (t) => t.replace(/[.,;:!?*_`]+$/, '');
@@ -303,10 +307,7 @@ function unnumbered(linked) {
     for (const m of line.matchAll(WEB)) {
       const url = webLink(m[0]); const own = extractIds(url);
       if (own.pmids.length + own.dois.length || PMC.test(url)) continue;
-      // Directly beside a number it is that paper's own link; elsewhere in the sentence it is another source.
-      const gap = (t) => t != null && !/\p{L}/u.test(t.replace(/\b(?:available|at|from|link|full|text|url|doi|pmid)\b/gi, ''));
-      const before = /(?:PMID:?\s*\d+|\b10\.\d{4,9}\/\S+)((?:(?!PMID|\b10\.\d{4,9}\/)[\s\S])*)$/i.exec(line.slice(0, m.index))?.[1], after = /^([\s\S]*?)(?:PMID:?\s*\d|\b10\.\d{4,9}\/)/i.exec(line.slice(m.index + m[0].length))?.[1];
-      if (!gap(before) && !gap(after) && !out.some((x) => x.includes(url))) out.push(url);
+      if (!besideNumber(line, m.index, m[0].length) && !out.some((x) => x.includes(url))) out.push(url);
     }
   }
   return [...new Set(out)];
@@ -539,7 +540,7 @@ export async function checkAnswer(answer, evidence = null, opts = {}) {
   const spots = opts.strict ? [] : (() => {
     const out = new Map(), none = (t) => { const i = extractIds(t); return !i.pmids.length && !i.dois.length; };
     for (const t of [...linked.refs.map((r) => r.text), ...sentences(linked.body)].filter(none)) for (const m of t.matchAll(/\bPMC\d{4,9}\b/g)) out.set(m[0], { text: m[0], pmc: m[0] });
-    for (const t of [...linked.refs.map((r) => r.text).filter((x) => none(x) && !PMC.test(x) && !refTitle(x)), ...sentences(linked.body).filter(none)]) for (const p of places(t)) out.set(p.text, p);
+    for (const t of [...linked.refs.map((r) => r.text).filter((x) => none(x) && !PMC.test(x) && !refTitle(x)), ...sentences(linked.body)]) for (const p of places(t)) if (!besideNumber(t, t.indexOf(p.text), p.text.length)) out.set(p.text, p);
     return [...out.values()].slice(0, 60);
   })();
   if (spots.length) step(`Looking up ${spots.length} journal ${spots.length === 1 ? 'citation' : 'citations'}`);
@@ -650,10 +651,16 @@ export function answerSummary(a) {
   const all = c.cited + c.TITLE_OTHER + c.TITLE_NOT_FOUND + c.TITLE_NOT_CHECKED + c.PLACE_NOT_FOUND + c.PLACE_UNKNOWN + c.PLACE_NOT_CHECKED;
   if (!all) out.push(c.unverifiable ? 'It cites no DOI or PMID, so none of its sources could be looked up. Open each one below.' : 'It cites no DOI or PMID, so none of its sources can be checked.');
   else {
-    const bad = [[c.NOT_IN_PUBMED, 'not in PubMed'], [c.WRONG_TITLE, "under another paper's title"], [c.OTHER_WORK, 'beside a different author, year or number'], [c.TITLE_NOT_FOUND, 'with a title PubMed does not have'], [c.TITLE_OTHER, 'with the wrong authors or year'], [c.PLACE_NOT_FOUND, 'at a place PubMed does not have'], [c.RETRACTED, 'retracted'], [c.PLACE_UNKNOWN, 'in a journal PubMed did not recognise'], [c.NOT_CHECKED + c.TITLE_NOT_CHECKED + c.PLACE_NOT_CHECKED, 'not checked, because PubMed did not answer']].filter(([n]) => n).map(([n, w]) => `${n} ${w}`);
-    const it = real === 1 ? 'it' : 'them';
-    out.push((bad.length ? `${real} of ${all} ${all === 1 ? 'citation' : 'citations'} found in PubMed with nothing wrong in the record; ${bad.join(', ')}.` : `${real} of ${all} ${all === 1 ? 'paper is' : 'papers are'} real.`)
-      + (real ? ` This does not check what the answer says about ${it}.` : ''));
+    // The problem comes first: a person may read only this line.
+    const bad = [[c.NOT_IN_PUBMED, 'not in PubMed'], [c.WRONG_TITLE, "under another paper's title"], [c.OTHER_WORK, 'beside a different author, year or number'], [c.TITLE_NOT_FOUND, 'cited by a title PubMed does not have'], [c.TITLE_OTHER, 'given the wrong authors or year'], [c.PLACE_NOT_FOUND, 'cited at a place PubMed does not have'], [c.RETRACTED, 'retracted']].filter(([n]) => n);
+    const wrong = bad.reduce((t, [n]) => t + n, 0), silent = c.NOT_CHECKED + c.TITLE_NOT_CHECKED + c.PLACE_NOT_CHECKED, is = (n) => (n === 1 ? 'is' : 'are');
+    const line = [];
+    if (bad.length === 1) line.push(`${wrong} of ${all} ${all === 1 ? 'citation' : 'citations'} ${is(wrong)} ${bad[0][1]}.`);
+    else if (bad.length) line.push(`${wrong} of ${all} citations need a look: ${bad.map(([n, w]) => `${n} ${w}`).join(', ')}.`);
+    if (silent) line.push(`${silent} could not be checked, because PubMed did not answer.`);
+    if (c.PLACE_UNKNOWN) line.push(`${c.PLACE_UNKNOWN} could not be checked, because PubMed did not recognise the journal.`);
+    if (real) line.push(line.length ? `${real} ${is(real)} real.` : `${real} of ${all} ${all === 1 ? 'paper is' : 'papers are'} real.`, `This does not check what the answer says about ${real === 1 ? 'it' : 'them'}.`);
+    out.push(line.join(' '));
   }
   if (c.quotes) out.push(`${c.quotes_in_source} of ${c.quotes} ${c.quotes === 1 ? 'quote' : 'quotes'} found in the cited abstract.`);
   if (c.unverifiable) out.push(`${c.unverifiable} ${c.unverifiable === 1 ? 'source has' : 'sources have'} no DOI or PMID and could not be looked up.`);

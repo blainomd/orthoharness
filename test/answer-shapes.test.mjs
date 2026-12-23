@@ -1,6 +1,7 @@
 // The shapes AI answers come in (2026-12-23). PubMed is stubbed; the paper numbers and people here are made up.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { checkAnswer, answerView, quoteMatch, places, linkRefs, doneLine, mayBePerson, gateSentences, extractQuotes, extractIds } from '../src/topic.mjs';
 
 const paper = (uid, year, title, who, more = {}) => ({ uid, title, source: 'Test J Surg', pubdate: `${year} Jan`, pubtype: ['Randomized Controlled Trial'], authors: who.map((name) => ({ name })), volume: '12', pages: '345-52',
@@ -172,4 +173,16 @@ test('"It heals. (PMID 1)" cites for the sentence before the bracket', async () 
   const { a } = await run('Smith et al. (2019) saw it heal. (PMID 4000001) It is cheap.');
   assert.equal(a.cited[0].verdict, 'OTHER_WORK');
   assert.deepEqual(a.unverifiable, []);
+});
+
+test('the first line names the problem before anything that is right', async () => {
+  const first = async (t) => (await run(t)).v.summary[0];
+  assert.equal(await first('It works (PMID 4000001). It heals (PMID 99999999).'), '1 of 2 citations is not in PubMed. 1 is real. This does not check what the answer says about it.');
+  assert.match(await first('Smith et al. (2019) saw it (PMID 4000001). It heals (PMID 99999999).'), /^2 of 2 citations need a look: 1 not in PubMed, 1 beside a different author/);
+  assert.equal(await first('It works (PMID 99999999).'), '1 of 1 citation is not in PubMed.');
+  assert.match(await first('It works (PMID 4000001) and (Unheard J 2013;1:1-9).'), /^1 could not be checked, because PubMed did not recognise the journal\. 1 is real\./);
+});
+test('no lettering on the check page is smaller than 13 pixels', () => {
+  const css = /<style>([\s\S]*?)<\/style>/.exec(readFileSync(new URL('../site/check.html', import.meta.url), 'utf8'))[1];
+  assert.deepEqual([...css.matchAll(/(?:font:|font-size:)[^;}]*?\b(\d+)px/g)].map((m) => Number(m[1])).filter((n) => n < 13), []);
 });
