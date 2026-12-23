@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto';
 import { checkTopic, checkAnswer, groundedPrompt, fetchAbstracts, sentences, gateSentences } from './topic.mjs';
 export { sentences, gateSentences };
 
-export const GATE_VERSION = 'ask-gate/2';
+export const GATE_VERSION = 'ask-gate/3';
 
 const sha = (s) => createHash('sha256').update(s).digest('hex');
 
@@ -38,7 +38,7 @@ export async function ask(question, opts = {}) {
   const abstracts = await fetchAbstracts(evidence, { fetch: f, gap });
   const prompt = groundedPrompt(evidence, abstracts);
   const reply = await complete(prompt, { baseUrl, model, apiKey, maxTokens, reasoningEffort, fetch: f });
-  const check = await checkAnswer(reply, evidence, { fetch: f, gap });
+  const check = await checkAnswer(reply, evidence, { fetch: f, gap, strict: true });
   const gated = gateSentences(reply, check);
   const count = (v) => gated.filter((g) => g.verdict === v).length;
   const records = [...new Set([...evidence.levels.flatMap((l) => l.records), ...evidence.relevant].map((r) => r.pmid))].sort();

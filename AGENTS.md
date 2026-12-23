@@ -39,6 +39,7 @@ Name the stage, never past it. This harness is Stage 1 tooling (synthetic demo c
 
 ## The check page, answer first (2026-12-21)
 `/check` is served here (no redirect). The pasted answer is the first field and the first result; the topic is optional and never prefilled. A real PMID or DOI under another paper's title is `WRONG_TITLE`; `[1]` is followed to its entry only under a References-type heading. decisionindex.com/ortho keeps its own copy and does not have this until it is ported.
+Since 2026-12-22 the result comes from `answerView()` in `src/topic.mjs` as plain rows (tone `bad`, `ok` or `none`), so tests read the result itself. Nothing is green unless it was compared: no abstract, a retracted paper or a PubMed error never earns `ok`. An error body from PubMed is `NOT_CHECKED`, never `NOT_IN_PUBMED`. Quotes are compared with their numbers and signs (`quoteMatch`). `strict` is for the `ask` loop only. New topic links use `/check#q=`; old `?q=` links still work. The topic box is looked at in the browser before anything is sent (`personDetails`, `yearProblem`).
 
 ## Record (carried over from the Mac chat, 2026-12-21; this cloud chat is now the site's only row)
 - This repository is public. Keep this record, issues and pull requests to what anyone may read: no private plans, contacts, visitor counts or patient information.

@@ -1,4 +1,4 @@
-// A link can carry a topic (2026-11-20): /check?q=anterior+cruciate+ligament+reconstruction&scope=jbjs&since=2015
+// A link can carry a topic (2026-11-20): /check#q=anterior+cruciate+ligament+reconstruction&scope=jbjs&since=2015
 // fills the form and runs the check through the same submit handler. The copy button shares the topic and scope only;
 // text pasted into the second box never goes into a link. The address is never rewritten on its own.
 (function () {
@@ -6,7 +6,9 @@
   var $ = function (id) { return document.getElementById(id); };
   var f = $('f'), topic = $('topic'), scope = $('scope'), since = $('since');
   if (!f || !topic) return;
-  var qs = new URLSearchParams(location.search);
+  // New links carry the topic after #, which a browser never sends to a server. Old ?q= links still work.
+  var hash = location.hash.slice(1);
+  var qs = new URLSearchParams(/^q=/.test(hash) ? hash : location.search);
   var q = (qs.get('q') || '').trim().slice(0, 300);
   var sc = qs.get('scope'), yr = (qs.get('since') || '').trim();
   if (q) {
@@ -22,7 +24,7 @@
     var p = new URLSearchParams({ q: topic.value.trim().slice(0, 300) });
     if (scope && scope.value !== 'jbjs' && SCOPES.indexOf(scope.value) >= 0) p.set('scope', scope.value);
     if (since && /^\d{4}$/.test(since.value.trim())) p.set('since', since.value.trim());
-    var url = location.origin + '/check?' + p.toString();
+    var url = location.origin + '/check#' + p.toString();
     var done = function (t) { share.textContent = t; setTimeout(function () { share.textContent = 'Copy a link to this topic'; }, 2500); };
     try { navigator.clipboard.writeText(url).then(function () { done('Link copied'); }, function () { prompt('Copy this link', url); }); }
     catch (e) { prompt('Copy this link', url); }
