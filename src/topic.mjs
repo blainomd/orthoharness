@@ -213,10 +213,17 @@ export function extractIds(text) {
 // Only lines under such a heading count as the list, so a numbered list of claims is never mistaken for one.
 const REF_HEAD = /^[#*_\s]*(?:references|reference list|sources|citations|bibliography|works cited)[*_\s]*:?[*_\s]*$/i;
 const REF_LINE = /^\s*(?:[-*•]\s*)?(?:\[\^?(\d{1,3})\]:?|(\d{1,3})[.)])\s+/;
+const REF_ENTRY = /^\s*(?:\[\d{1,3}\]|\d{1,3}[.)])\s+[A-Z][\w'’-]+(?: [A-Z][\w'’-]+)? [A-Z]{1,3}(?:,|\.|;| et al).*(?:PMID:?\s*\d{4,9}|10\.\d{4,9}\/\S+)\s*\.?\s*$/;
 export function linkRefs(text) {
   const lines = String(text ?? '').replace(/\r/g, '').split('\n');
-  const at = lines.findIndex((l) => REF_HEAD.test(l) && l.trim());
-  if (at < 0) return { body: lines.join('\n'), refs: [] };
+  let at = lines.findIndex((l) => REF_HEAD.test(l) && l.trim());
+  // A pasted reference often has no "References" heading. A numbered line that opens with an author ("Smith J,") and
+  // ends in its own PMID or DOI is one reference, so its title is held against the record. A numbered claim is not.
+  if (at < 0) {
+    at = lines.findIndex((l) => REF_ENTRY.test(l));
+    if (at < 0 || !lines.slice(at).every((l) => !l.trim() || REF_ENTRY.test(l))) return { body: lines.join('\n'), refs: [] };
+    lines.splice(at, 0, 'References');
+  }
   const refs = [];
   let end = lines.length;
   for (let i = at + 1; i < lines.length; i++) {
