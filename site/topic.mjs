@@ -113,6 +113,7 @@ function record(s) {
     pmid: String(s.uid), title: String(s.title ?? '').replace(/<[^>]+>/g, ''), journal: s.source ?? '', year,
     design: designOf(s.pubtype), pubtypes: s.pubtype ?? [], doi: ids.doi ?? null,
     authors: (s.authors ?? []).map((a) => String(a.name ?? '').replace(/ [A-Z]{1,4}(?: (?:Jr|Sr|\d\w+))?$/, '')).filter(Boolean),
+    pmc: /PMC\d+/.exec(ids.pmc ?? ids.pmcid ?? '')?.[0] ?? null, volume: String(s.volume ?? ''), page: String(s.pages ?? s.elocationid ?? '').split(/[-–]/)[0],
     retracted: (s.pubtype ?? []).includes('Retracted Publication'),
     url: `https://pubmed.ncbi.nlm.nih.gov/${s.uid}/`,
   };
@@ -185,12 +186,17 @@ const NAME = String.raw`\p{Lu}[\p{L}'’\-]+(?: \p{Lu}[\p{L}'’\-]+)?`;
 const NOT_NAMES = /^(?:january|february|march|april|may|june|july|august|september|october|november|december|spring|summer|fall|autumn|winter|in|the|this|that|these|a|an|study|studies|trial|trials|review|guideline|guidelines|cohort|since|until|from|early|late|updated?|table|figure|phase|level|version|published|accessed|aaos|and|or)\b/i;
 export function authorYears(text) {
   const s = String(text ?? ''), out = [];
-  const add = (t, index, name, year) => { if (!NOT_NAMES.test(name) && !out.some((o) => index < o.end && index + t.length > o.index)) out.push({ text: t, index, end: index + t.length, name: name.split(/[ ,]/)[0], year }); };
+  const add = (t, index, name, year) => {
+    // "In Katz et al. (2013)": the opening word is not part of the name.
+    const lead = /^\p{Lu}[\p{L}'’-]+ /u.exec(name)?.[0];
+    if (lead && NOT_NAMES.test(lead) && /et al|&| and /.test(t)) { t = t.slice(lead.length); index += lead.length; name = name.slice(lead.length); }
+    if (!NOT_NAMES.test(name) && !out.some((o) => index < o.end && index + t.length > o.index)) out.push({ text: t, index, end: index + t.length, name: name.split(/[ ,]/)[0], year });
+  };
   for (const m of s.matchAll(new RegExp(String.raw`(${NAME})(?:,? et al\.?,?|(?:, ${NAME})*,? (?:and|&) ${NAME})?,? ?\(((?:19|20)\d{2})[a-z]?\)`, 'gu'))) add(m[0], m.index, m[1], m[2]);
   for (const m of s.matchAll(/\(([^()]{5,300})\)/g)) {
     let at = m.index + 1;
     for (const part of m[1].split(';')) {
-      const x = new RegExp(String.raw`^\s*(?:(?:see|e\.g\.|cf\.),? )?((${NAME})(?:,? et al\.?|(?:, ${NAME})*,? (?:and|&) ${NAME})?,? ((?:19|20)\d{2})[a-z]?)\s*$`, 'u').exec(part);
+      const x = new RegExp(String.raw`^\s*(?:(?:see|e\.g\.|cf\.),? )?((${NAME})(?:,? et al\.?|(?:, ${NAME})*,? (?:and|&) ${NAME})?,? ((?:19|20)\d{2})[a-z]?)\s*(?:[,:]?\s*(?:PMID|doi|https?:|10\.\d|\[).*)?$`, 'u').exec(part);
       if (x) add(x[1], at + part.indexOf(x[1]), x[2], x[3]);
       at += part.length + 1;
     }
@@ -198,9 +204,15 @@ export function authorYears(text) {
   for (const m of s.matchAll(new RegExp(String.raw`(${NAME}) et al\.?,? ((?:19|20)\d{2})\b`, 'gu'))) add(m[0], m.index, m[1], m[2]);
   return out.sort((a, b) => a.index - b.index);
 }
+// Some journal links hold the DOI in another form. Only links whose DOI is certain are read this way.
+const linkDois = (s) => [
+  ...[...s.matchAll(/\bbmj\.com\/content\/\d+\/(bmj[.-][a-z0-9.-]*\d)/gi)].map((m) => `10.1136/${m[1].toLowerCase()}`),
+  ...[...s.matchAll(/\bnature\.com\/articles\/(s\d{5}-\d{3}-\d{4,6}-[a-z0-9])\b/gi)].map((m) => `10.1038/${m[1].toLowerCase()}`),
+  ...[...s.matchAll(/\bthelancet\.com\/\S*?\/PII(S\d{4}-\d{3}[\dX]\(\d\d\)\d{5}-[\dX])/gi)].map((m) => `10.1016/${m[1].toLowerCase()}`),
+];
 export function extractIds(text) {
   const s = String(text ?? '');
-  const dois = [...new Set([...s.matchAll(/\b10\.\d{4,9}\/[^\s"'<>“”]+/gi)].map((m) => cleanDoi(m[0])).filter((d) => /\/./.test(d)))];
+  const dois = [...new Set([...linkDois(s), ...[...s.matchAll(/\b10\.\d{4,9}\/[^\s"'<>“”]+/gi)].map((m) => cleanDoi(m[0])).filter((d) => /\/./.test(d))])];
   const pmids = [];
   // PMID 1, **PMID:** 1, PMIDs: 1, 2 and 3. After the first, only a number of six digits or more is one, so a year is not.
   for (const m of s.matchAll(/\bPMIDs?\b[\s:#*_`[(=]*(\d{1,9})\b((?:\]?(?:\([^)\s]*\))?\s*(?:,\s*and\b|,|;|&|\band\b)\s*(?:PMID[\s:]*)?\[?\d{6,9}\b)*)|(?:pubmed\.ncbi\.nlm\.nih\.gov|ncbi\.nlm\.nih\.gov\/pubmed)\/(\d{1,9})/gi))
@@ -212,9 +224,16 @@ export function extractIds(text) {
 // Most AI answers cite by number, [1], with the papers in a list under "References". Follow the number to its
 // paper: each marker in the text gains the identifiers of the entry it points to, and the list is set apart.
 // Only lines under such a heading count as the list, so a numbered list of claims is never mistaken for one.
-const REF_HEAD = /^[#*_\s]*(?:references|reference list|sources|citations|bibliography|works cited)[*_\s]*:?[*_\s]*$/i;
+const REF_HEAD = /^[#*_\s]*(?:\d{1,2}[.)]\s*)?(?:(?:key|selected|main|cited|primary|supporting|additional|further|full) )?(?:references?(?: list)?|sources?|citations?|bibliography|works cited|literature(?: cited)?|further reading|referencias(?: bibliogr[aá]ficas)?|fuentes|bibliograf[ií]a)(?: cited)?(?: (?:and|&) (?:further reading|references|sources|citations|links|notes))?[*_\s]*:?[*_\s]*$/i;
 const REF_LINE = /^\s*(?:[-*•]\s*)?(?:\[\^?(\d{1,3})\]:?|(\d{1,3})[.)])\s+/;
 const REF_ENTRY = /^\s*(?:\[\d{1,3}\]|\d{1,3}[.)])\s+[A-Z][\w'’-]+(?: [A-Z][\w'’-]+)? [A-Z]{1,3}(?:,|\.|;| et al).*(?:PMID:?\s*\d{4,9}|10\.\d{4,9}\/\S+|\b(?:19|20)\d{2}(?: [A-Z][a-z]{2}(?: \d{1,2})?)?;\s?\d[^ ]*)\s*\.?\s*$/;
+// Two or more numbered lines in a row that open with authors and hold a year and a title are a list as well, whatever
+// comes last in them. "1. Katz JN et al. found in 2013 that ..." is a claim, so a verb after the authors rules it out.
+const REF_OPEN = /^\s*(?:\[\d{1,3}\]|\d{1,3}[.)])\s+\p{Lu}[\p{L}'’-]+(?: \p{Lu}[\p{L}'’-]+)?(?: \p{Lu}{1,3}(?:,|\.|;| et al)|, (?:\p{Lu}\.[ -]?){1,3}| et al\.?,? (?:\(|["“\p{Lu}]))/u;
+const CLAIMS = /(?:et al\.?|\(\d{4}\)|\b\p{Lu}{1,3}),? (?:\(\d{4}\),? )?(?:have |has |also |later )?(?:found|find|showed|shows?|reported|reports?|concluded|compared|randomi[sz]ed|demonstrated|observed|noted|suggest\w*|followed|studied|described|argued?)\b/u;
+const isEntry = (l) => REF_ENTRY.test(l) || (REF_OPEN.test(l) && /\b(?:19|20)\d{2}\b/.test(l) && !CLAIMS.test(l) && refTitle(l.replace(REF_LINE, '')) !== null);
+// "It heals. (PMID 1)" and "It heals. ([journal.org](https://...))" cite for the sentence before the bracket.
+const pullIn = (t) => t.replace(/([.!?])(["”]?)[ \t]+(\((?:(?:\[[^\]\n]*\]\(https?:[^)\s]+\)[,;]?[ \t]*)+|(?:PMIDs?\b|doi\b|https?:)[^()\n]*)\))\.?(?=\s|$)/gi, '$2 $3$1');
 // found: entry text -> PMID, for entries with no number that were matched by title.
 export function linkRefs(text, found = null) {
   const lines = String(text ?? '').replace(/\r/g, '').split('\n');
@@ -222,8 +241,9 @@ export function linkRefs(text, found = null) {
   // A pasted reference often has no "References" heading. A numbered line that opens with an author ("Smith J,") and
   // ends in its own PMID or DOI is one reference, so its title is held against the record. A numbered claim is not.
   if (at < 0) {
-    at = lines.findIndex((l) => REF_ENTRY.test(l));
-    if (at < 0 || !lines.slice(at).every((l) => !l.trim() || REF_ENTRY.test(l))) return { body: lines.join('\n'), refs: [] };
+    at = lines.findIndex(isEntry);
+    const list = at < 0 ? [] : lines.slice(at).filter((l) => l.trim());
+    if (!list.length || !list.every(isEntry) || (list.length < 2 && !REF_ENTRY.test(list[0]))) return { body: pullIn(lines.join('\n')), refs: [] };
     lines.splice(at, 0, 'References');
   }
   const refs = [];
@@ -246,7 +266,7 @@ export function linkRefs(text, found = null) {
     return ids.length ? `[${inside}: ${ids.join(' ; ')} ]` : `[${inside}]`;
   };
   const M = String.raw`\[(\^?\d{1,3}(?:\s*[,–-]\s*\^?\d{1,3})*)\]`;
-  const body = [...lines.slice(0, at), ...lines.slice(end)].join('\n')
+  const body = pullIn([...lines.slice(0, at), ...lines.slice(end)].join('\n'))
     .replace(new RegExp(String.raw`\]\[(?=\^?\d)`, 'g'), '] [')
     // "claim.[1]" and "claim. [1]" both mean the sentence before the marker.
     .replace(new RegExp(String.raw`([.!?])(["”]?)[ \t]?((?:${M}[ \t]?)+)(?=\s|$)`, 'g'), (_, stop, q, marks) => `${q} ${marks.trim()}${stop}${/[ \t]$/.test(marks) ? ' ' : ''}`)
@@ -265,16 +285,27 @@ function nameRefs(body, refs) {
   }
   return out;
 }
+const PMC = /\bPMC\d{4,9}\b/;
+const WEB = /(?:https?:\/\/|\bwww\.)[^\s<>"'“”\])]+/gi;
+const webLink = (t) => t.replace(/[.,;:!?*_`]+$/, '');
 // Every source the answer names without a number we can look up, so none is skipped in silence.
 function unnumbered(linked) {
   const has = (t) => { const i = extractIds(t); return i.pmids.length + i.dois.length; };
-  const short = (t) => clip(t, 120);
+  // A link is never cut short, or it would open the wrong page.
+  const short = (t) => { const url = t.match(WEB)?.[0]; return url && t.length > 120 ? `${clip(t.replace(url, '').trim(), 100)} ${webLink(url)}` : clip(t, 120); };
   const out = linked.refs.filter((r) => !has(r.text)).map((r) => short(r.text));
   for (const line of sentences(linked.body)) {
     const n = has(line);
     const named = authorYears(line).filter((m) => !refFor(m, linked.refs).length);
     if (named.length > n) out.push(...named.map((m) => m.text));
-    if (!n) out.push(...(line.match(/\bPMC\d{4,9}\b/g) ?? []).map((x) => `${x} (a PMC number: only PMIDs and DOIs are looked up)`));
+    for (const m of line.matchAll(WEB)) {
+      const url = webLink(m[0]); const own = extractIds(url);
+      if (own.pmids.length + own.dois.length || PMC.test(url)) continue;
+      // Directly beside a number it is that paper's own link; elsewhere in the sentence it is another source.
+      const gap = (t) => t != null && !/\p{L}/u.test(t.replace(/\b(?:available|at|from|link|full|text|url|doi|pmid)\b/gi, ''));
+      const before = /(?:PMID:?\s*\d+|\b10\.\d{4,9}\/\S+)((?:(?!PMID|\b10\.\d{4,9}\/)[\s\S])*)$/i.exec(line.slice(0, m.index))?.[1], after = /^([\s\S]*?)(?:PMID:?\s*\d|\b10\.\d{4,9}\/)/i.exec(line.slice(m.index + m[0].length))?.[1];
+      if (!gap(before) && !gap(after) && !out.some((x) => x.includes(url))) out.push(url);
+    }
   }
   return [...new Set(out)];
 }
@@ -283,6 +314,7 @@ function unnumbered(linked) {
 // states a title (a reference entry, a link, a quoted title), three quarters of the words of the paper's real
 // title, or its whole main part, must be there. An entry that gives only authors or a journal states no title and is not judged.
 const SMALL = new Set('the and for with from into that this are was were has not after before versus among between'.split(' '));
+const wordy = (t) => titleWords(t).filter((w) => /[a-z]{2}/.test(w)).length;
 const titleWords = (t) => [...new Set(squash(t).split(' ').filter((w) => w.length >= 3 && !SMALL.has(w)))];
 const noIds = (t) => t.replace(/https?:\/\/\S+/gi, ' ').replace(/\b10\.\d{4,9}\/\S+/gi, ' ').replace(/\b(?:PMIDs?|PMCID|doi)\b[:\s#*_]*(?:PMC)?\d*(?:\s*[,;]\s*\d{6,9})*/gi, ' ').replace(/[*_]/g, '');
 const TITLE_CUE = /\b(?:titled|entitled|title:)\s*,?\s*$/i;
@@ -294,12 +326,12 @@ export function statedTitles(answer) {
     const ids = extractIds(r.text);
     if (ids.pmids.length + ids.dois.length === 0) continue;
     const t = noIds(r.text);
-    const named = t.split(/[.?!]["”]?\s+|["“”]/).some((x) => titleWords(x).length >= 4 && !/\bet al\b|[A-Z][\w'’-]+,? (?:[A-Z]\.? ?){1,3}(?:,|;|&|$)/.test(x.trim()) && !/^\W*(?:the )?(?:[a-z]+ ){0,2}journal\b/i.test(x.trim()));
+    const named = fullRef(t) && refTitle(r.text) !== null;
     if (named) out.push({ ids, title: t });
   }
-  for (const m of String(answer ?? '').matchAll(/\[([^\]\n]{15,400})\]\((https?:\/\/[^)\s]+)\)/g)) {
-    const ids = extractIds(m[2]);
-    if (ids.pmids.length + ids.dois.length === 1 && titleWords(m[1]).length >= 4) out.push({ ids, title: m[1] });
+  for (const m of String(answer ?? '').matchAll(/\[([^\]\n]{15,400})\]\((https?:\/\/[^)\s]+)\)( \[PMID \d+\])?/g)) {
+    const ids = extractIds(m[3] ?? m[2]);
+    if (ids.pmids.length + ids.dois.length === 1 && wordy(m[1]) >= 4 && /\s/.test(m[1].trim())) out.push({ ids, title: m[1] });
   }
   for (const line of sentences(body)) {
     const ids = extractIds(line);
@@ -310,6 +342,15 @@ export function statedTitles(answer) {
     }
   }
   return out;
+}
+// A title is judged only in a full reference: authors first, a title in quotation marks, or a journal and a year after it.
+// "PMID 23506518: randomized trial of 351 adults" is a note about the paper, and a note is not a wrong title.
+const fullRef = (t) => isAuthors(t.replace(/^\W+/, '').split(/[.:?!(]\s|["“”]/)[0]) || /["“][^"“”]{15,}["”]/.test(t)
+  || /[.?!]\s+(?:\p{Lu}[\p{L}&]*\.?\s*|(?:of|the|and|in|for)\s+){1,9}[,.]?\s*\(?(?:19|20)\d{2}\b/u.test(t) || /\((?:19|20)\d{2}[a-z]?\)\.\s+\p{Lu}/u.test(t);
+// An entry that describes the paper in other words. Its real title is shown, and the reader is asked to look.
+export function statedNotes(answer) {
+  return linkRefs(answer).refs.map((r) => ({ ids: extractIds(r.text), title: noIds(r.text) }))
+    .filter((x) => x.ids.pmids.length + x.ids.dois.length > 0 && !fullRef(x.title) && wordy(x.title) >= 4);
 }
 export function titleFits(real, stated) {
   // PubMed prints a translated title in brackets; the answer may give the original.
@@ -332,6 +373,9 @@ export function refTitle(text) {
   // it cannot be looked up safely, and the journal's name after it must not be taken for it.
   const org = (x, k) => /\b(?:academy|association|society|group|committee|organi[sz]ation|collaborat\w+|investigators|institute|college|cent(?:er|re)s?)\b/i.test(x) && titleWords(x).length <= 8 && titleWords(parts[k + 1] ?? '').length >= 3;
   const first = parts.find((x, k) => titleWords(x).some((w) => /[a-z]{3}/.test(w)) && !isAuthors(x) && !/^\W*(?:19|20)\d{2}\b/.test(x) && !org(x, k));
+  // What stands right before "2013;368:1675", or ends in ", 2013", is the journal: this reference gives no title.
+  const k = parts.indexOf(first), last = !quoted && first && (/^\W*(?:19|20)\d{2}[^;:]{0,12}[;:]\s*\d/.test(parts[k + 1] ?? '') || /^(?:[\p{L}&().-]+ ?){1,8},? \(?(?:19|20)\d{2}\)?(?:\s*[;:,(]\s*\d.*)?\W*$/u.test(first));
+  if (last) return null;
   return first && titleWords(first).filter((w) => /[a-z]/.test(w)).length >= 3 && !/^\W*(?:the )?(?:[a-z]+ ){0,3}(?:journal|j)\b/i.test(first) ? first.replace(/^[\s,;:&]+|[\s.,;]+$/g, '') : null;
 }
 // SAME: the title, and an author or the year with it. OTHER: the title is real, but the authors or the year are not its.
@@ -339,11 +383,117 @@ function sameWork(rec, title, entry) {
   if (/^\s*\[/.test(rec.title) || !titleFits(rec.title, title)) return null;
   const real = new Set(titleWords(rec.title)), w = titleWords(title);
   if (w.filter((x) => real.has(x)).length / w.length < 0.8) return null;
-  const who = plain(entry), rest = who.replace(plain(title), ' ');
+  const { author, year } = whoAndWhen(rec, title, entry);
+  return author && year ? 'SAME' : { author, year };
+}
+function whoAndWhen(rec, title, entry) {
+  const rest = plain(entry).replace(plain(title), ' ');
   const author = !rec.authors.length || rec.authors.flatMap((a) => [a, ...a.split(/[ -]/).filter((x) => x.length > 3)]).some((a) => plain(a).length > 1 && new RegExp(`(?:^|[^a-z])${plain(a).replace(/[^a-z' -]/g, '.')}(?:$|[^a-z])`).test(rest));
   const years = (rest.match(/\b(?:19|20)\d{2}\b/g) ?? []).map(Number);
   const year = !years.length || rec.year == null || years.some((y) => Math.abs(y - rec.year) <= 1);
-  return author && year ? 'SAME' : { author, year };
+  return { author, year };
+}
+// ---- a real number beside another paper's author or year. All authors count, and a year may be one off.
+const letters = (t) => plain(String(t).replace(/[øØ]/g, 'o').replace(/[łŁ]/g, 'l').replace(/[æÆ]/g, 'ae').replace(/ß/g, 'ss').replace(/['’]s\b/g, '')).replace(/[^a-z\s-]/g, '').replace(/([aou])e/g, '$1');
+const nameParts = (t) => letters(t).split(/[\s-]+/).filter((x) => x.length > 1);
+const PAIR_BREAKS = /\b(?:but|whereas|while|however|although|unlike|contrast|later|another|second|confirmed|challenged|contradict\w*|questioned|disputed|criticized)\b/i;
+function statedAuthors(line) {
+  const out = authorYears(line);
+  for (const m of line.matchAll(new RegExp(String.raw`(${NAME}) et al\.?`, 'gu'))) if (!out.some((o) => m.index < o.end && m.index + m[0].length > o.index)) out.push({ text: m[0], index: m.index, end: m.index + m[0].length, year: null });
+  return out.sort((a, b) => a.index - b.index);
+}
+const NOT_PEOPLE = /\b(?:cochrane|nice|who|network|group|collaboration|association|academy|society|registry|med|surg|surgery|journal)\b/i;
+function fits(m, rec) {
+  const real = new Set(rec.authors.flatMap(nameParts));
+  const author = !real.size || nameParts(m.text.replace(/\bet al\b|\band\b/g, ' ')).some((x) => real.has(x));
+  const year = m.year == null || rec.year == null || Math.abs(Number(m.year) - rec.year) <= 1;
+  // Only "et al." is surely a person. "Finland (2013)" is not judged unless the year is wrong as well.
+  if (author ? year : !/et al/.test(m.text) && (year || NOT_PEOPLE.test(m.text) || !/\p{Ll}/u.test(m.text))) return true;
+  return NOT_PEOPLE.test(m.text) && year;
+}
+// PMID -> what the answer says about it that the record does not. recOf: PMID or DOI -> record.
+function otherWork(answer, linked, recOf) {
+  const out = new Map(), key = (i) => [...i.pmids, ...i.dois];
+  const set = (rec, why) => { if (!out.has(rec.pmid)) out.set(rec.pmid, why); };
+  for (const line of sentences(linked.body)) {
+    const said = statedAuthors(line).map((m, k, all) => ({ ...m, after: line.slice(m.end, all[k + 1]?.index), before: k ? '' : line.slice(0, m.index) }));
+    for (const m of said) {
+      m.ids = key(extractIds(m.after));
+      if (m.ids.length && PAIR_BREAKS.test(m.after.split(/PMID|10\.\d{4}/)[0])) m.ids = [];
+      // "PMID 1 (Katz et al., 2013)"
+      if (!m.ids.length) { const b = /(?:PMID:?\s*\d+|10\.\d{4,9}\/[^\s)\]]+)\s*[([]\s*$/i.exec(m.before)?.[0]; if (b) m.ids = key(extractIds(b)); }
+    }
+    for (const m of said) {
+      const recs = [...new Set(m.ids.map(recOf))];
+      if (recs.length !== 1 || !recs[0] || fits(m, recs[0])) continue;
+      if (said.some((x) => x !== m && !x.ids.length && fits(x, recs[0]))) continue;
+      set(recs[0], { said: m.text });
+    }
+  }
+  for (const r of linked.refs) {
+    const recs = [...new Set(key(extractIds(r.text)).map(recOf).filter(Boolean))];
+    const t = noIds(r.text); if (recs.length !== 1 || !fullRef(t)) continue;
+    const { author, year } = whoAndWhen(recs[0], recs[0].title, t);
+    const named = isAuthors(t.replace(/^\W+/, '').split(/[.:?!(]\s|["“”]/)[0]);
+    if ((named && !author) || !year) set(recs[0], { said: clip(t.replace(/\s+/g, ' ').trim(), 60) });
+  }
+  // A PMID and a DOI in one entry, or side by side in one bracket, should be one paper.
+  const pairs = [...linked.refs.map((r) => r.text), ...[...String(answer).matchAll(/\bPMID\b[^\w\n]{0,6}\d{1,9}\b[^\w\n]{1,6}(?:doi\b[^\w\n]{0,4})?(?:https?:\/\/(?:dx\.)?doi\.org\/)?10\.\d{4,9}\/[^\s"'<>“”]+|\b10\.\d{4,9}\/[^\s"'<>“”]+[^\w\n]{1,6}PMID\b[^\w\n]{0,6}\d{1,9}\b/gi)].map((m) => m[0])];
+  for (const t of pairs) {
+    const i = extractIds(t); if (i.pmids.length !== 1 || i.dois.length !== 1) continue;
+    const a = recOf(i.pmids[0]), b = recOf(i.dois[0]);
+    if (a && b && a !== b && !titleFits(a.title, b.title)) for (const x of [a, b]) set(x, { numbers: true });
+  }
+  return out;
+}
+
+// ---- "N Engl J Med 2013;368:1675" and a PMC number name one paper as surely as a PMID does. PubMed is asked for that
+// journal, year, volume and first page, or that PMC number, and for nothing else in the answer.
+const PLACE = /((?:\p{Lu}[\p{L}&]*\.? |(?:of|the|and|in|on) ){0,9}\p{Lu}[\p{L}&]*(?: \((?:Phila Pa 1976|\p{Lu}\p{L}+(?: \p{L}+)?)\))?)[.,]? \(?((?:19|20)\d{2})\)?(?: \p{Lu}[a-z]{2}(?: \d{1,2})?)?; ?(\d{1,4}(?:-[A-Z])?)(?: ?\([^()\n]{1,14}\))?: ?([a-zA-Z]{0,2}\d+)(?:[-–][a-zA-Z]?\d+)?/gu;
+const JOURNAL_NAMES = { jbjs: 'J Bone Joint Surg Am', 'jbjs am': 'J Bone Joint Surg Am', nejm: 'N Engl J Med', corr: 'Clin Orthop Relat Res', ajsm: 'Am J Sports Med', bjj: 'Bone Joint J' };
+export function places(text) {
+  const out = [];
+  for (const m of String(text ?? '').matchAll(PLACE)) {
+    let j = m[1].trim();
+    // "Katz JN. N Engl J Med" keeps only the journal; "N. Engl. J. Med." keeps all of it.
+    const parts = j.split(/\. /); const from = parts.map((x) => x.includes(' ')).lastIndexOf(true); if (from >= 0) j = parts.slice(Math.min(from + 1, parts.length - 1)).join(' ');
+    j = j.replace(/\./g, '').replace(/^(?:(?:the|in|see|from|and|of|on) )+/i, '');
+    j = JOURNAL_NAMES[j.toLowerCase()] ?? j;
+    out.push({ text: m[0].slice(m[0].indexOf(m[1].trim())), journal: j, year: Number(m[2]), volume: m[3], page: m[4] });
+  }
+  return out;
+}
+const placed = (text, map) => { let s = String(text ?? ''); for (const [raw, pmid] of map ?? []) s = s.split(raw).map((x, i, all) => (i < all.length - 1 ? x + raw : x)).join(`\u0000${pmid}\u0000`); return s.replace(/\u0000(\d+)\u0000([\w/#?=&%-]*\)?)/g, '$2 [PMID $1]'); };
+async function byPlace(get, list) {
+  const out = list.map((x) => ({ ...x, verdict: null, record: null }));
+  const pmc = out.filter((x) => x.pmc), jour = out.filter((x) => x.journal);
+  const clean = (t) => t.replace(/["[\]]/g, ' '), bare = (v) => v.replace(/-[A-Z]$/, '');
+  const at = (x) => `("${clean(x.journal)}"[ta] OR "The ${clean(x.journal)}"[ta]) AND ${x.year - 1}:${x.year + 1}[dp] AND ${/-/.test(x.volume) ? `("${x.volume}"[vi] OR ${bare(x.volume)}[vi])` : `${x.volume}[vi]`}`;
+  const one = (x) => `(${at(x)} AND ${x.page}[pg])`;
+  const sameSpot = (x, r) => bare(r.volume) === bare(x.volume) && r.page.toLowerCase() === x.page.toLowerCase() && Math.abs(r.year - x.year) <= 1;
+  const ask = async (some, term, match) => {
+    try {
+      const ids = (await get('esearch.fcgi', { term, retmax: 60 })).esearchresult.idlist ?? [];
+      const recs = ids.length ? (await summaries(get, ids)).recs : [];
+      for (const x of some) { const r = recs.find((y) => match(x, y)); if (r) { x.verdict = 'PLACE_FOUND'; x.record = r; } }
+      return true;
+    } catch (e) { if (e.stopped) throw e; some.forEach((x) => { x.verdict = 'PLACE_NOT_CHECKED'; }); return false; }
+  };
+  for (let i = 0; i < pmc.length; i += 20) {
+    const some = pmc.slice(i, i + 20);
+    if (await ask(some, some.map((x) => `${x.pmc}[pmcid]`).join(' OR '), (x, r) => r.pmc === x.pmc)) some.filter((x) => !x.verdict).forEach((x) => { x.verdict = 'PLACE_NOT_FOUND'; });
+  }
+  for (let i = 0; i < jour.length; i += 6) {
+    const some = jour.slice(i, i + 6);
+    await ask(some, some.map(one).join(' OR '), sameSpot);
+  }
+  // A batch can hide a match behind another entry's many results, so each one still missing is asked for alone.
+  for (const x of jour.filter((y) => !y.verdict)) await ask([x], one(x), sameSpot);
+  // "Not there" is said only when PubMed knows that journal and volume. An unknown short form of a journal is not an invented paper.
+  for (const x of jour.filter((y) => !y.verdict)) {
+    try { x.verdict = Number((await get('esearch.fcgi', { term: at(x), retmax: 0 })).esearchresult.count) > 0 ? 'PLACE_NOT_FOUND' : 'PLACE_UNKNOWN'; } catch (e) { if (e.stopped) throw e; x.verdict = 'PLACE_NOT_CHECKED'; }
+  }
+  return out;
 }
 async function byTitle(get, entries) {
   const out = entries.map((text) => ({ text, title: refTitle(text), verdict: null, record: null, differs: null }));
@@ -381,9 +531,23 @@ async function byTitle(get, entries) {
 export async function checkAnswer(answer, evidence = null, opts = {}) {
   const get = client(opts);
   const step = (t) => opts.onStep?.(t);
+  const raw = answer;
   let linked = linkRefs(answer);
+  // First the sources given only as a journal, year, volume and page, or as a PMC number. A reference with a title is left to its title.
+  const spots = opts.strict ? [] : (() => {
+    const out = new Map(), none = (t) => { const i = extractIds(t); return !i.pmids.length && !i.dois.length; };
+    for (const t of [...linked.refs.map((r) => r.text), ...sentences(linked.body)].filter(none)) for (const m of t.matchAll(/\bPMC\d{4,9}\b/g)) out.set(m[0], { text: m[0], pmc: m[0] });
+    for (const t of [...linked.refs.map((r) => r.text).filter((x) => none(x) && !PMC.test(x) && !refTitle(x)), ...sentences(linked.body).filter(none)]) for (const p of places(t)) out.set(p.text, p);
+    return [...out.values()].slice(0, 60);
+  })();
+  if (spots.length) step(`Looking up ${spots.length} journal ${spots.length === 1 ? 'citation' : 'citations'}`);
+  const at_place = spots.length ? await byPlace(get, spots) : [];
+  const found_places = new Map(at_place.filter((x) => x.verdict === 'PLACE_FOUND').map((x) => [x.text, x.record.pmid]));
+  if (found_places.size) { answer = placed(answer, found_places); linked = linkRefs(answer); }
+  const by_place = at_place.filter((x) => x.verdict !== 'PLACE_FOUND');
+  const place_pmids = new Set([...found_places.values()].filter((p) => !extractIds(raw).pmids.includes(p)));
   // An entry with no number is looked up by title. One that may hold a patient detail is not sent.
-  const loose = opts.strict ? [] : [...new Set(linked.refs.map((r) => r.text))].filter((t) => { const i = extractIds(t); return !i.pmids.length && !i.dois.length && !/\bPMC\d{4,9}\b/.test(t) && !personDetails(t, { answer: true }).length; });
+  const loose = opts.strict ? [] : [...new Set(linked.refs.map((r) => r.text))].filter((t) => { const i = extractIds(t); return !i.pmids.length && !i.dois.length && !PMC.test(t) && !personDetails(t, { answer: true }).length; });
   if (loose.length) step(`Looking up ${loose.length} ${loose.length === 1 ? 'title' : 'titles'}`);
   const titled = loose.length ? await byTitle(get, loose) : [];
   const found_titles = new Map(titled.filter((x) => x.verdict === 'TITLE_FOUND').map((x) => [x.text, x.record.pmid]));
@@ -392,8 +556,8 @@ export async function checkAnswer(answer, evidence = null, opts = {}) {
   const pmids = [...new Set([...given, ...found_titles.values()])];
   const by_title = titled.filter((x) => !['TITLE_FOUND', 'TITLE_NONE'].includes(x.verdict));
   const shown = new Set(by_title.map((x) => clip(x.text, 120)));
-  const bare = unnumbered(linked).filter((t) => !shown.has(t));
-  const stated = statedTitles(answer);
+  const bare = unnumbered(linked).filter((t) => !shown.has(t) && !by_place.some((x) => t.includes(x.text)));
+  const stated = statedTitles(answer), notes = statedNotes(answer);
   const levels = evidence?.levels ?? [];
   const known = [...levels.flatMap((l) => l.records), ...(evidence?.relevant ?? [])];
   const same = (a, b) => a.pmid === b.pmid || (a.doi && b.doi && a.doi.toLowerCase() === b.doi.toLowerCase());
@@ -425,16 +589,19 @@ export async function checkAnswer(answer, evidence = null, opts = {}) {
   if (outside.length && evidence.query && !opts.strict) {
     try { ((await get('esearch.fcgi', { term: `(${evidence.query}) AND (${outside.map((r) => `${r.pmid}[uid]`).join(' OR ')})`, retmax: 200 })).esearchresult.idlist ?? []).forEach((id) => inTopic.add(id)); } catch (e) { if (e.stopped) throw e; }
   }
+  const recOf = (k) => found.find((r) => r.pmid === k) ?? byDoi.get(k);
+  const other = otherWork(answer, linked, recOf);
   const cited = [
     ...pmids.map((p) => ({ id: `PMID ${p}`, key: p, rec: found.find((r) => r.pmid === p) })),
     ...dois.filter((d) => !pmids.includes(byDoi.get(d)?.pmid)).map((d) => ({ id: d, key: d, rec: byDoi.get(d) })),
   ].map(({ id, key, rec }) => {
     const wrong = rec && stated.find((t) => (t.ids.pmids.includes(rec.pmid) || t.ids.dois.some((d) => byDoi.get(d) === rec)) && !titleFits(rec.title, t.title));
+    const note = rec && notes.some((t) => t.ids.pmids.includes(rec.pmid) || t.ids.dois.some((d) => byDoi.get(d) === rec)) && !notes.some((t) => titleFits(rec.title, t.title));
     return {
       cited: id,
-      verdict: !rec ? (unchecked.has(key) ? 'NOT_CHECKED' : 'NOT_IN_PUBMED') : rec.retracted ? 'RETRACTED' : wrong ? 'WRONG_TITLE' : !evidence ? 'REAL'
+      verdict: !rec ? (unchecked.has(key) ? 'NOT_CHECKED' : 'NOT_IN_PUBMED') : rec.retracted ? 'RETRACTED' : wrong ? 'WRONG_TITLE' : other.has(rec?.pmid) ? 'OTHER_WORK' : !evidence ? 'REAL'
         : known.some((k) => same(k, rec)) ? 'IN_EVIDENCE' : inTopic.has(rec.pmid) ? 'MATCHES_TOPIC' : 'REAL_OUTSIDE_SEARCH',
-      record: rec ?? null, by_title: !given.includes(key) && found_titles.size > 0 && [...found_titles.values()].includes(key),
+      record: rec ?? null, differs: other.get(rec?.pmid) ?? null, note: Boolean(note), by_place: place_pmids.has(key) && ![...byDoi.values()].some((r) => r?.pmid === key), by_title: !given.includes(key) && found_titles.size > 0 && [...found_titles.values()].includes(key),
     };
   });
   // The abstracts are read once and shared. If they do not come, the citations above still stand.
@@ -447,18 +614,20 @@ export async function checkAnswer(answer, evidence = null, opts = {}) {
   const titles = new Set(stated.filter((t) => t.quote).map((t) => t.quote));
   const quotes = quoteGate(extractQuotes(linked.body).filter((q) => !titles.has(q.quote)), at, abstracts, abstracts_failed, unchecked);
   // A sentence is not weighed against a paper it did not mean to cite, or one that was withdrawn.
-  const weighed = cited.filter((c) => c.record && !['WRONG_TITLE', 'RETRACTED'].includes(c.verdict)).map((c) => c.record);
+  const weighed = cited.filter((c) => c.record && !['WRONG_TITLE', 'OTHER_WORK', 'RETRACTED'].includes(c.verdict)).map((c) => c.record);
   const proportion = abstracts_failed ? { claims: [], sources: [] } : proportionGate(linked.body, weighed, byDoi, abstracts);
+  for (const c of cited) if (c.record) c.concludes = /\bconclu/i.test(abstracts[c.record.pmid]?.labels ?? '') || /\b(?:conclusions?|we conclude|in conclusion)\b/i.test(abstracts[c.record.pmid]?.text ?? '');
   const citedPmids = new Set(cited.filter((c) => c.record).map((c) => c.record.pmid));
   const left_out = levels.filter((l) => HIGH.has(l.id)).flatMap((l) => l.records).filter((r) => !citedPmids.has(r.pmid) && !r.retracted);
   return {
-    cited, quotes, proportion, unverifiable: bare, left_out, abstracts_failed, by_title, found_titles,
+    cited, quotes, proportion, unverifiable: bare, left_out, abstracts_failed, by_title, found_titles, by_place, found_places,
     counts: {
       cited: cited.length,
-      ...Object.fromEntries(['IN_EVIDENCE', 'MATCHES_TOPIC', 'REAL', 'REAL_OUTSIDE_SEARCH', 'WRONG_TITLE', 'NOT_IN_PUBMED', 'RETRACTED', 'NOT_CHECKED'].map((v) => [v, cited.filter((c) => c.verdict === v).length])),
+      ...Object.fromEntries(['IN_EVIDENCE', 'MATCHES_TOPIC', 'REAL', 'REAL_OUTSIDE_SEARCH', 'WRONG_TITLE', 'OTHER_WORK', 'NOT_IN_PUBMED', 'RETRACTED', 'NOT_CHECKED'].map((v) => [v, cited.filter((c) => c.verdict === v).length])),
       ...Object.fromEntries(['TITLE_OTHER', 'TITLE_NOT_FOUND', 'TITLE_NOT_CHECKED'].map((v) => [v, by_title.filter((x) => x.verdict === v).length])),
+      ...Object.fromEntries(['PLACE_NOT_FOUND', 'PLACE_UNKNOWN', 'PLACE_NOT_CHECKED'].map((v) => [v, by_place.filter((x) => x.verdict === v).length])),
       unverifiable: bare.length, high_level_left_out: left_out.length,
-      quotes: quotes.length, quotes_in_source: quotes.filter((q) => q.verdict === 'QUOTE_IN_SOURCE').length,
+      quotes: quotes.length, quotes_in_source: quotes.filter((q) => ['QUOTE_IN_SOURCE', 'QUOTE_SHORTENED'].includes(q.verdict)).length,
       claims_flagged: proportion.claims.filter((c) => c.flags.length).length, sources_flagged: proportion.sources.length,
     },
   };
@@ -476,13 +645,15 @@ export function citesAllStrong(e, a) {
 export function answerSummary(a) {
   const c = a.counts, out = [];
   const real = c.IN_EVIDENCE + c.MATCHES_TOPIC + c.REAL + c.REAL_OUTSIDE_SEARCH;
-  const all = c.cited + c.TITLE_OTHER + c.TITLE_NOT_FOUND + c.TITLE_NOT_CHECKED;
-  if (!all) out.push('It cites no DOI or PMID, so none of its sources can be checked.');
+  const all = c.cited + c.TITLE_OTHER + c.TITLE_NOT_FOUND + c.TITLE_NOT_CHECKED + c.PLACE_NOT_FOUND + c.PLACE_UNKNOWN + c.PLACE_NOT_CHECKED;
+  if (!all) out.push(c.unverifiable ? 'It cites no DOI or PMID, so none of its sources could be looked up. Open each one below.' : 'It cites no DOI or PMID, so none of its sources can be checked.');
   else {
-    const bad = [[c.NOT_IN_PUBMED, 'not in PubMed'], [c.WRONG_TITLE, "under another paper's title"], [c.TITLE_NOT_FOUND, 'with a title PubMed does not have'], [c.TITLE_OTHER, 'with the wrong authors or year'], [c.RETRACTED, 'retracted'], [c.NOT_CHECKED + c.TITLE_NOT_CHECKED, 'not checked, because PubMed did not answer']].filter(([n]) => n).map(([n, w]) => `${n} ${w}`);
-    out.push(`${real} of ${all} ${all === 1 ? 'citation' : 'citations'} found in PubMed with nothing wrong in the record${bad.length ? `; ${bad.join(', ')}` : ''}.`);
+    const bad = [[c.NOT_IN_PUBMED, 'not in PubMed'], [c.WRONG_TITLE, "under another paper's title"], [c.OTHER_WORK, 'beside a different author, year or number'], [c.TITLE_NOT_FOUND, 'with a title PubMed does not have'], [c.TITLE_OTHER, 'with the wrong authors or year'], [c.PLACE_NOT_FOUND, 'at a place PubMed does not have'], [c.RETRACTED, 'retracted'], [c.PLACE_UNKNOWN, 'in a journal PubMed did not recognise'], [c.NOT_CHECKED + c.TITLE_NOT_CHECKED + c.PLACE_NOT_CHECKED, 'not checked, because PubMed did not answer']].filter(([n]) => n).map(([n, w]) => `${n} ${w}`);
+    const it = real === 1 ? 'it' : 'them';
+    out.push((bad.length ? `${real} of ${all} ${all === 1 ? 'citation' : 'citations'} found in PubMed with nothing wrong in the record; ${bad.join(', ')}.` : `${real} of ${all} ${all === 1 ? 'paper is' : 'papers are'} real.`)
+      + (real ? ` This does not check what the answer says about ${it}.` : ''));
   }
-  if (c.quotes) out.push(`${c.quotes_in_source} of ${c.quotes} ${c.quotes === 1 ? 'quote' : 'quotes'} found word for word in the cited abstract.`);
+  if (c.quotes) out.push(`${c.quotes_in_source} of ${c.quotes} ${c.quotes === 1 ? 'quote' : 'quotes'} found in the cited abstract.`);
   if (c.unverifiable) out.push(`${c.unverifiable} ${c.unverifiable === 1 ? 'source has' : 'sources have'} no DOI or PMID and could not be looked up.`);
   return out;
 }
@@ -501,17 +672,21 @@ export function extractQuotes(text) {
   const out = [];
   // Pair quote marks in order first, then skip the short ones: filtering inside the pattern would
   // pair a short quote's closing mark with the next quote's opening one.
-  for (const m of s.matchAll(/["“]([^"“”]*)["”]/g)) {
-    const quote = m[1].trim();
-    if (quote.length < 20 || quote.length > 600 || squash(quote).split(' ').length < 5) continue;
-    const end = m.index + m[0].length;
+  const double = [...s.matchAll(/["“]([^"“”]*)["”]/g)].map((m) => ({ index: m.index, all: m[0], text: m[1], least: 5 }));
+  // Single marks are also apostrophes, so only a long run counts, opened after a space and closed before one.
+  const single = [...s.matchAll(/(?<=^|[\s(\[:,])['‘](\p{L}(?:[^'‘’"“”\n]|(?<=\p{L})['’](?=\p{L}))*)['’](?=[\s.,;:)\]]|$)/gu)].map((m) => ({ index: m.index, all: m[0], text: m[1], least: 8 }))
+    .filter((m) => !double.some((d) => m.index < d.index + d.all.length && m.index + m.all.length > d.index));
+  for (const m of [...double, ...single].sort((a, b) => a.index - b.index)) {
+    const quote = m.text.trim();
+    if (quote.length < 20 || quote.length > 600 || squash(quote).split(' ').length < m.least) continue;
+    const end = m.index + m.all.length;
     // Look only inside the quote's own sentence, so a bare quote never borrows its neighbour's citation.
     const tail = s.slice(end, end + 160); const stop = tail.search(/[.!?]\s+(?=[A-Z"\u201c])/);
     const after = extractIds(stop < 0 ? tail : tail.slice(0, stop + 1));
     const head = s.slice(Math.max(0, m.index - 160), m.index); const cut = Math.max(-1, ...[...head.matchAll(/[.!?]\s+/g)].map((x) => x.index + x[0].length - 1));
     const before = extractIds(head.slice(cut + 1));
     const pick = (x) => (x.pmids[0] ? { pmid: x.pmids[0] } : x.dois[0] ? { doi: x.dois[0] } : null);
-    out.push({ quote, source: pick(after) ?? pick(before) });
+    out.push({ quote, source: pick(after) ?? pick(before), at: m.index });
   }
   return out;
 }
@@ -524,7 +699,7 @@ export function parseAbstracts(xml) {
     const title = /<ArticleTitle[^>]*>([\s\S]*?)<\/ArticleTitle>/.exec(block)?.[1] ?? '';
     const abs = [...block.matchAll(/<AbstractText[^>]*>([\s\S]*?)<\/AbstractText>/g)].map((x) => x[1]).join(' ');
     const text = abs.replace(/<[^>]+>/g, ' ').replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16))).replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(Number(d))).replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').replace(/&[a-z]+;/gi, ' ').replace(/\s+/g, ' ').trim();
-    out[pmid] = { title: squash(title), abstract: squash(abs), has_abstract: Boolean(abs.trim()), text };
+    out[pmid] = { title: squash(title), abstract: squash(abs), has_abstract: Boolean(abs.trim()), text, labels: [...block.matchAll(/<AbstractText[^>]*\bLabel="([^"]*)"/g)].map((x) => x[1]).join(' ') };
   }
   return out;
 }
@@ -550,34 +725,57 @@ const NEGATES = new Set(['no', 'not', 'without', 'neither', 'nor', 'never', 'can
 const TURNS = new Set(['but', 'and', 'or', 'however', 'although', 'while', 'whereas', 'yet']);
 // FOUND word for word; DROPS_NO when the paper says "no" just before the quoted words; CHANGED when the words match
 // and a number or a sign does not; null when the words are not there.
+// SHORTENED: a quote with "..." or "[they]" in it, whose pieces are all there, in order.
+const CUTS = /\s*(?:\[?(?:\.\s?){3,}\]?|\[?…\]?|\[[^\]\d]*\]|\[[^\]]*PMID[^\]]*\])\s*/;
 export function quoteMatch(quote, abstractText) {
-  const q = quoteTokens(quote); if (!q.length) return null;
+  const whole = matchPiece(quote, abstractText);
+  if (whole.verdict || !CUTS.test(quote)) return whole.verdict;
+  const pieces = String(quote).split(CUTS).filter((x) => quoteTokens(x).length);
+  if (!pieces.length || pieces.reduce((n, x) => n + quoteTokens(x).length, 0) < 5 || !pieces.some((x) => quoteTokens(x).length >= 3)) return null;
+  // Each piece may start at any of its places, so an early chance match never hides the right one.
+  const walk = (k, from) => {
+    if (k === pieces.length) return 'SHORTENED';
+    let worst = null;
+    for (let at = from; ;) {
+      const m = matchPiece(pieces[k], abstractText, at);
+      if (!m.verdict) return worst;
+      if (m.verdict !== 'FOUND') return worst ?? m.verdict;
+      const rest = walk(k + 1, m.end); if (rest === 'SHORTENED') return rest;
+      worst ??= rest; at = m.start + 1;
+    }
+  };
+  return walk(0, 0);
+}
+function matchPiece(quote, abstractText, from = 0) {
+  const none = { verdict: null }; const q = quoteTokens(quote); if (!q.length) return none;
   const a = String(abstractText ?? '').split(/(?<=[.!?])\s+(?=[A-Z])/).flatMap((x, i) => quoteTokens(x).map((t) => ({ t, i })));
   const spots = (needle, hay) => { const out = []; for (let i = 0; i + needle.length <= hay.length; i++) { let k = 0; while (k < needle.length && hay[i + k].t === needle[k]) k++; if (k === needle.length) out.push(i); } return out; };
   let dropped = false;
   for (const at of spots(q, a)) {
+    if (at < from) continue;
     if (a[at - 1]?.t === '∸' && a[at - 1].i === a[at].i) continue;
     let no = false;
-    for (let k = at - 1, seen = 0; k >= 0 && seen < 3 && a[k].i === a[at].i && !TURNS.has(a[k].t); k--) if (!MARKS.has(a[k].t)) { seen++; if (NEGATES.has(a[k].t) && !(a[k].t === 'not' && /^(?:only|least|just|un.+)$/.test(a[k + 1]?.t))) no = true; }
-    if (!no) return 'FOUND';
+    for (let k = at - 1, seen = 0; k >= from && seen < 3 && a[k].i === a[at].i && !TURNS.has(a[k].t); k--) if (!MARKS.has(a[k].t)) { seen++; if (NEGATES.has(a[k].t) && !(a[k].t === 'not' && /^(?:only|least|just|un.+)$/.test(a[k + 1]?.t))) no = true; }
+    if (!no) return { verdict: 'FOUND', start: at, end: at + q.length };
     dropped = true;
   }
-  if (dropped) return 'DROPS_NO';
+  if (dropped) return { verdict: 'DROPS_NO' };
   const words = (list) => list.filter((x) => !MARKS.has(x.t)).map((x) => ({ ...x, t: /^\d/.test(x.t) ? '#' : x.t }));
   const w = words(q.map((t) => ({ t }))).map((x) => x.t);
-  return w.filter((t) => t !== '#').length >= 3 && w.length + (q.length - w.length) >= 5 && spots(w, words(a)).length ? 'CHANGED' : null;
+  return w.filter((t) => t !== '#').length >= 3 && w.length + (q.length - w.length) >= 5 && spots(w, words(a.slice(from))).length ? { verdict: 'CHANGED' } : none;
 }
 
 function quoteGate(quotes, at, src, failed, unchecked) {
   return quotes.map((i) => {
     const hit = at(i.source), record = hit?.rec ?? null;
-    const say = (verdict) => ({ quote: i.quote, verdict, record });
+    const say = (verdict) => ({ quote: i.quote, verdict, record, at: i.at });
     if (!hit) return say('QUOTE_NO_SOURCE');
     if (!record) return say(unchecked.has(hit.key) ? 'QUOTE_NOT_CHECKED' : 'QUOTE_SOURCE_NOT_FOUND');
     if (failed) return say('QUOTE_NOT_CHECKED');
     const t = src[record.pmid];
     const m = t ? quoteMatch(i.quote, t.text) : null;
     if (m === 'FOUND') return say(record.retracted ? 'QUOTE_FROM_RETRACTED' : 'QUOTE_IN_SOURCE');
+    if (m === 'SHORTENED') return say(record.retracted ? 'QUOTE_FROM_RETRACTED' : 'QUOTE_SHORTENED');
     if (m) return say(m === 'CHANGED' ? 'QUOTE_CHANGED' : 'QUOTE_DROPS_NO');
     // A paper's own title is always found in its own record, so quoting it proves nothing about a claim.
     if (t && t.title.includes(squash(i.quote))) return say('QUOTE_IS_TITLE');
@@ -691,6 +889,11 @@ const VERDICT_WORDS = {
   TITLE_OTHER: 'a real title, but the authors or the year are not those of this paper',
   TITLE_NOT_FOUND: 'no number, and PubMed has no paper with this title: check it by hand (not a finding of fabrication)',
   TITLE_NOT_CHECKED: 'no number, and PubMed did not answer for its title: try again',
+  PLACE_NOT_FOUND: 'PubMed has no paper at this place: check it by hand (not a finding of fabrication)',
+  PLACE_UNKNOWN: 'not checked: PubMed did not recognise this journal, year and volume',
+  PLACE_NOT_CHECKED: 'not checked: PubMed did not answer for this one, so try again',
+  OTHER_WORK: 'a different author, year or number: this number belongs to the paper shown here',
+  QUOTE_SHORTENED: 'the parts of this quote are in that paper\'s abstract, in this order, with words left out',
   QUOTE_CHANGED: 'the words match, but a number or sign differs from the abstract',
   QUOTE_DROPS_NO: 'the words are there, but the abstract says "no" or "not" just before them',
   QUOTE_FROM_RETRACTED: 'the quoted words are from a retracted paper',
@@ -711,10 +914,11 @@ export function answerMarkdown(a) {
   const L = ['## The answer you pasted', '', ...answerSummary(a).map((x) => `**${x}**`), ''];
   for (const c of a.cited) L.push(`- ${c.cited}: ${VERDICT_WORDS[c.verdict]}${c.record ? ` (${c.record.year} · ${c.record.journal} · ${c.record.title})` : ''}`);
   for (const x of a.by_title ?? []) L.push(`- ${clip(x.text, 160)}: ${VERDICT_WORDS[x.verdict]}${x.record ? ` (${x.record.authors?.[0] ?? ''} · ${x.record.year} · ${x.record.journal} · PMID ${x.record.pmid})` : ''}`);
+  for (const x of a.by_place ?? []) L.push(`- ${x.text}: ${VERDICT_WORDS[x.verdict]}`);
   for (const q of a.quotes ?? []) L.push(`- "${q.quote.length > 120 ? q.quote.slice(0, 117) + '…' : q.quote}": ${VERDICT_WORDS[q.verdict]}${q.record ? ` (PMID ${q.record.pmid})` : ''}`);
   for (const c of a.proportion?.claims ?? []) for (const f of c.flags) L.push(`- "${c.sentence.length > 120 ? c.sentence.slice(0, 117) + '…' : c.sentence}": ${PROPORTION_WORDS[f]} (PMID ${c.record.pmid})`);
   for (const x of a.proportion?.sources ?? []) for (const f of x.flags) L.push(`- PMID ${x.record.pmid}: ${PROPORTION_WORDS[f]}. Its conclusion: "${x.conclusion.length > 200 ? x.conclusion.slice(0, 197) + '…' : x.conclusion}"`);
-  if (a.unverifiable.length) L.push(`- ${a.unverifiable.length} author-year ${a.unverifiable.length === 1 ? 'mention' : 'mentions'} with no DOI or PMID (${a.unverifiable.join('; ')}): cannot be checked, never counted as a pass`);
+  if (a.unverifiable.length) L.push(`- ${a.unverifiable.length} ${a.unverifiable.length === 1 ? 'source' : 'sources'} with no DOI or PMID (${a.unverifiable.join('; ')}): cannot be checked, never counted as a pass`);
   return L;
 }
 
@@ -744,9 +948,11 @@ export function topicMarkdown(e, a = null) {
 
 // The sentence gate, shared by the CLI `ask` loop and the check page: one verdict per sentence of an answer.
 // Split into sentences without breaking inside a quotation or after "et al.".
-export function sentences(text) {
+export function sentences(text) { return sentenceSpans(text).map((x) => x.text); }
+function sentenceSpans(text) {
   const out = [];
   let cur = '', inQuote = false;
+  const keep = (end) => { if (cur.trim()) out.push({ text: cur.trim(), start: end - cur.length, end }); };
   const s = String(text ?? '').replace(/\r/g, '');
   for (let i = 0; i < s.length; i++) {
     const ch = s[i];
@@ -756,10 +962,10 @@ export function sentences(text) {
     else if (ch === '”') inQuote = false;
     const next = s[i + 1];
     const end = ch === '\n' || (!inQuote && /[.!?]/.test(ch) && (next === undefined || /\s/.test(next)) && !/\b(?:et al|vs|e\.g|i\.e|cf|dr|drs|mr|mrs|ms|prof|figs?|refs?|eq|approx|ca|st|jr)\.$/i.test(cur.trim()) && !(/(?:^|[(]|\p{Lu}[\p{L}'’.\-]*,? |\b(?:and|by|with|of|from|see) )\p{Lu}\.$/u.test(cur.trim()) && /^\s+\p{Lu}/u.test(s.slice(i + 1, i + 4))));
-    if (end) { if (cur.trim()) out.push(cur.trim()); cur = ''; if (ch === '\n') inQuote = false; }
+    if (end) { keep(i + 1); cur = ''; if (ch === '\n') inQuote = false; }
   }
-  if (cur.trim()) out.push(cur.trim());
-  return out.filter((x) => /[a-z]/i.test(x));
+  keep(s.length);
+  return out.filter((x) => /[a-z]/i.test(x.text));
 }
 
 const ABSTAIN = /not enough information/i;
@@ -771,20 +977,21 @@ const ABSTAIN = /not enough information/i;
 // ordinary answer was never asked to quote, so the same sentence is NO_QUOTE: nothing to compare, and nothing wrong found.
 export function gateSentences(reply, check, { strict = true } = {}) {
   const fine = new Set(['IN_EVIDENCE', 'REAL', ...(strict ? [] : ['MATCHES_TOPIC', 'REAL_OUTSIDE_SEARCH'])]);
-  return sentences(linkRefs(reply, check.found_titles).body).map((text) => {
+  return sentenceSpans(linkRefs(placed(reply, check.found_places), check.found_titles).body).map(({ text, start, end }) => {
     const say = (verdict, reason, more) => ({ text, verdict, reason, ...more });
     const ids = extractIds(text);
     const cites = check.cited.filter((c) => (c.record && (ids.pmids.includes(c.record.pmid) || (c.record.doi && ids.dois.includes(c.record.doi.toLowerCase()))))
       || ids.pmids.includes(c.cited.replace(/^PMID /, '')) || ids.dois.includes(c.cited));
-    const quotes = check.quotes.filter((q) => text.includes(q.quote));
+    // By its place in the text, not by its words: a longer quote nearby may hold the same ones.
+    const quotes = check.quotes.filter((q) => (q.at == null ? text.includes(q.quote) : q.at >= start && q.at < end));
     const bad = cites.find((c) => !fine.has(c.verdict) && c.verdict !== 'NOT_CHECKED');
-    if (bad) return say('STRUCK', { MATCHES_TOPIC: 'cites a paper outside the retrieved records', REAL_OUTSIDE_SEARCH: 'cites a paper outside the retrieved records', WRONG_TITLE: 'names one paper and gives the number of another', NOT_IN_PUBMED: 'cites something not in PubMed', RETRACTED: 'cites a retracted paper' }[bad.verdict] ?? bad.verdict);
-    const misquote = quotes.map((q) => ({ QUOTE_NOT_IN_ABSTRACT: 'quoted words are not in the cited abstract', QUOTE_CHANGED: 'a number or sign in the quote differs from the abstract', QUOTE_DROPS_NO: 'the abstract says "no" or "not" just before the quoted words', QUOTE_SOURCE_NOT_FOUND: 'quotes a source that is not in PubMed', ...(strict ? { QUOTE_NO_SOURCE: 'quote with no citation in the sentence' } : {}) }[q.verdict])).find(Boolean);
+    if (bad) return say('STRUCK', { MATCHES_TOPIC: 'cites a paper outside the retrieved records', REAL_OUTSIDE_SEARCH: 'cites a paper outside the retrieved records', WRONG_TITLE: 'names one paper and gives the number of another', OTHER_WORK: 'the number beside this belongs to a paper by someone else, or from another year', NOT_IN_PUBMED: 'cites something not in PubMed', RETRACTED: 'cites a retracted paper' }[bad.verdict] ?? bad.verdict);
+    const misquote = quotes.map((q) => ({ QUOTE_NOT_IN_ABSTRACT: 'quoted words are not in the cited abstract', QUOTE_CHANGED: 'a number or sign in the quote differs from the abstract', QUOTE_DROPS_NO: 'the abstract says "no" or "not" just before the quoted words', QUOTE_SOURCE_NOT_FOUND: 'quotes a source that is not in PubMed', ...(strict ? { QUOTE_SHORTENED: 'the quote leaves words out', QUOTE_NO_SOURCE: 'quote with no citation in the sentence' } : {}) }[q.verdict])).find(Boolean);
     if (misquote) return say('STRUCK', misquote);
     if (ABSTAIN.test(text)) return say('ABSTAINED', 'says the records do not answer it, which is a correct answer');
     if (!cites.length) return say('UNCITED', quotes.length ? 'quotes words but names no source we can look up' : 'no citation: not shown as supported');
     if (cites.some((c) => c.verdict === 'NOT_CHECKED') || quotes.some((q) => q.verdict === 'QUOTE_NOT_CHECKED')) return say('NOT_CHECKED', 'PubMed did not answer for its source');
-    const good = quotes.filter((q) => q.verdict === 'QUOTE_IN_SOURCE');
+    const good = quotes.filter((q) => ['QUOTE_IN_SOURCE', 'QUOTE_SHORTENED'].includes(q.verdict));
     if (!good.length && quotes.length && quotes.every((q) => q.verdict === 'QUOTE_IS_TITLE')) return say('LISTED', 'quotes only a paper title: it names the paper and supports no claim');
     if (!good.length) { const why = quotes.some((q) => q.verdict === 'QUOTE_NO_ABSTRACT') ? 'the cited paper has no abstract to check the quote against' : 'cites a real record but quotes nothing from it'; return say(strict ? 'STRUCK' : 'NO_QUOTE', why); }
     return say('KEPT', 'the quoted words are in the abstract of a real cited record', { pmids: [...new Set(good.map((q) => q.record.pmid))] });
@@ -795,6 +1002,7 @@ export function gateSentences(reply, check, { strict = true } = {}) {
 const clip = (t, n) => (t.length > n ? t.slice(0, n - 1) + '…' : t);
 const CITE_ROW = {
   WRONG_TITLE: ['bad', 'Wrong title', 'The answer names one paper, but this number belongs to a different one, shown here.'],
+  OTHER_WORK: ['bad', 'Different author or year', ''],
   NOT_IN_PUBMED: ['bad', 'Not in PubMed', 'Books, preprints and some older papers are real and not in PubMed. Open the link to see whether this number leads to a paper.'],
   RETRACTED: ['bad', 'Retracted', 'This paper has been retracted.'],
   IN_EVIDENCE: ['ok', 'In PubMed', 'Matches this topic.'],
@@ -808,7 +1016,13 @@ const TITLE_ROW = {
   TITLE_NOT_FOUND: ['bad', 'Title not in PubMed', 'It has no number, and PubMed has no paper with this title. Books, guidelines and some older papers are real and not in PubMed.'],
   TITLE_NOT_CHECKED: ['none', 'Not checked', 'PubMed did not answer for this title. Try again.'],
 };
+const PLACE_ROW = {
+  PLACE_NOT_FOUND: ['bad', 'Not in PubMed', 'PubMed has no paper at this place. Check the volume and page by hand.'],
+  PLACE_UNKNOWN: ['none', 'Not checked', 'PubMed did not recognise this journal, year and volume. The journal may be written another way, or not be in PubMed.'],
+  PLACE_NOT_CHECKED: ['none', 'Not checked', 'PubMed did not answer for this one. Try again.'],
+};
 const QUOTE_ROW = {
+  QUOTE_SHORTENED: ['ok', 'Found, with words left out', 'Each part is in the abstract, in this order. Read what was left out.'],
   QUOTE_CHANGED: ['bad', 'Quote changed', 'The words match, but a number or sign differs from the abstract.'],
   QUOTE_DROPS_NO: ['bad', 'Leaves out “no”', 'The words are there, but the abstract says “no” or “not” just before them.'],
   QUOTE_SOURCE_NOT_FOUND: ['bad', 'No such source', 'The number beside this quote is not in PubMed, so the quote has no source.'],
@@ -823,15 +1037,20 @@ const QUOTE_ROW = {
 const GATE_ROW = { KEPT: ['ok', 'Quote found'], STRUCK: ['bad', 'Look at this'], NO_QUOTE: ['none', 'No quote to check'], LISTED: ['none', 'Title only'], UNCITED: ['none', 'No citation'], ABSTAINED: ['none', 'Says it does not know'], NOT_CHECKED: ['none', 'Not checked'] };
 export function answerView(a, answer) {
   const rows = [
-    ...a.cited.map((c) => { const [tone, tag, say] = CITE_ROW[c.verdict]; return { tone, tag, text: c.by_title ? `Found by its title: ${c.cited}` : c.cited, say,
-      meta: c.record ? [c.record.year, c.record.journal].filter(Boolean).join(' · ') : null,
+    ...a.cited.map((c) => { let [tone, tag, say] = CITE_ROW[c.verdict]; const d = c.differs;
+      if (c.verdict === 'OTHER_WORK') { if (d.numbers) { tag = 'Two different papers'; say = 'The PMID and the DOI given together belong to two different papers. This is one of them.'; } else say = `The answer says “${d.said}”. This number belongs to the paper shown here.`; }
+      else if (tone === 'ok' && c.note) { tone = 'none'; tag = 'Check the title'; say = 'The number is real. The answer gives a note, not a title. Check that this is the paper it means.'; }
+      return { tone, tag, text: c.by_title ? `Found by its title: ${c.cited}` : c.by_place ? `Found by its journal or PMC number: ${c.cited}` : c.cited, say,
+      more: tone === 'ok' && c.concludes ? { text: 'Read the conclusion', url: `${c.record.url}#abstract` } : null,
+      meta: c.record ? [c.record.authors?.[0], c.record.year, c.record.journal].filter(Boolean).join(' · ') : null,
       link: c.record ? { text: c.record.title || 'Open in PubMed', url: c.record.url } : c.verdict === 'NOT_IN_PUBMED' ? { text: 'Open this number', url: /^PMID /.test(c.cited) ? `https://pubmed.ncbi.nlm.nih.gov/${c.cited.slice(5)}/` : `https://doi.org/${encodeURI(c.cited)}` } : null }; }),
     ...a.by_title.map((x) => { const [tone, tag, say] = TITLE_ROW[x.verdict]; const d = x.differs;
-      return { tone, tag, text: clip(x.text, 160), say: d ? `This title belongs to the paper shown here. ${d.author ? 'The year is' : d.year ? 'The authors are' : 'The authors and the year are'} different.` : say,
+      return { tone, tag, text: clip(x.text.replace(/\*/g, ''), 160), say: d ? `This title belongs to the paper shown here. ${d.author ? 'The year is' : d.year ? 'The authors are' : 'The authors and the year are'} different.` : say,
         meta: x.record ? [x.record.authors?.[0], x.record.year, x.record.journal].filter(Boolean).join(' · ') : null,
         link: x.record ? { text: x.record.title, url: x.record.url } : { text: 'Search PubMed for this title', url: `https://pubmed.ncbi.nlm.nih.gov/?term=${encodeURIComponent(x.title ?? x.text)}` } }; }),
+    ...a.by_place.map((x) => { const [tone, tag, say] = PLACE_ROW[x.verdict]; return { tone, tag, text: x.text, say, meta: null, link: x.pmc ? { text: 'Open this number', url: `https://pmc.ncbi.nlm.nih.gov/articles/${x.pmc}/` } : { text: 'Search PubMed for this place', url: `https://pubmed.ncbi.nlm.nih.gov/?term=${encodeURIComponent(`"${x.journal}"[ta] AND ${x.year}[dp] AND ${x.volume}[vi]`)}` } }; }),
     ...a.quotes.map((q) => { const [tone, tag, say] = QUOTE_ROW[q.verdict]; return { tone, tag, text: `“${clip(q.quote, 140)}”`, say, meta: q.record ? `PMID ${q.record.pmid}` : null, link: null }; }),
-    ...a.unverifiable.map((t) => ({ tone: 'none', tag: 'Not checked', text: t, say: 'No PMID or DOI, and no title long enough to look up.', meta: null, link: null })),
+    ...a.unverifiable.map((t) => { const url = webLink(t.match(WEB)?.[0] ?? ''); return { tone: 'none', tag: 'Not checked', text: t === url ? 'A web link' : t.replace(url, '').replace(/\*/g, '').trim(), say: url ? 'A web page cannot be checked here. Open it to see whether it says this.' : 'No PMID or DOI, and no title long enough to look up.', meta: null, link: url ? { text: url, url: /^http/i.test(url) ? url : `https://${url}` } : null }; }),
   ];
   const pick = (tone) => rows.filter((r) => r.tone === tone);
   const flagged = a.proportion.claims.filter((c) => c.has_abstract && c.flags.length);
@@ -855,11 +1074,13 @@ export function answerView(a, answer) {
 export function doneLine(e, a) {
   if (!a) return 'This is what PubMed lists on this topic. It is what exists, not what it shows.';
   const c = a.counts, titles = a.cited.filter((x) => x.by_title).length + c.TITLE_OTHER + c.TITLE_NOT_FOUND + c.TITLE_NOT_CHECKED;
-  const numbered = a.cited.filter((x) => !x.by_title).length, was = (n, one, many) => `${n} ${n === 1 ? one : many}`;
-  if (!numbered && !titles && !c.unverifiable) return 'This answer names no source, so nothing could be looked up.';
+  const at = a.cited.filter((x) => x.by_place).length + a.by_place.length, asked = at - c.PLACE_NOT_CHECKED;
+  const numbered = a.cited.filter((x) => !x.by_title && !x.by_place).length, was = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+  if (!numbered && !titles && !at && !c.unverifiable) return 'This answer names no source, so nothing could be looked up.';
   const parts = [];
   if (numbered) parts.push(`${numbered - c.NOT_CHECKED} of ${was(numbered, 'numbered reference was', 'numbered references were')} looked up in PubMed.`);
   if (titles) parts.push(`${titles - c.TITLE_NOT_CHECKED} of ${was(titles, 'reference with no number was', 'references with no number were')} looked up by title.`);
+  if (at) parts.push(`${asked} of ${was(at, 'journal citation or PMC number was', 'journal citations or PMC numbers were')} looked up.`);
   if (c.unverifiable) parts.push(`${was(c.unverifiable, 'source has', 'sources have')} no number or full reference and ${c.unverifiable === 1 ? 'was' : 'were'} not checked.`);
   return parts.join(' ') + ' A real citation can still fail to support the claim, so read the papers that matter.';
 }
@@ -879,6 +1100,17 @@ const PERSON = [
 export function personDetails(text, { answer = false } = {}) {
   const s = answer ? String(text ?? '').replace(/https?:\/\/\S+|\b10\.\d{4,9}\/\S+/gi, ' ') : String(text ?? '');
   return PERSON.filter(([, re, plain]) => (!answer || plain) && re.test(s)).map(([kind]) => kind);
+}
+// Two capitalised words, or a common first name, beside an age, or a place after it: it may be a person, or it may be
+// Oxford knee. The page asks and the person decides; nothing is sent until they do.
+const AGE = /\b\d{1,3}(?:[ -]?(?:years?|yrs?)[ -]old|[ -]?(?:yo|y\/o)\b|[ -]?[MF]\b)/i;
+const FIRST = /\b(?:james|john|robert|michael|william|david|richard|joseph|thomas|charles|daniel|matthew|anthony|steven|paul|andrew|joshua|kevin|brian|george|edward|ronald|jason|jeffrey|ryan|jacob|gary|nicholas|eric|jonathan|stephen|larry|justin|scott|brandon|benjamin|samuel|patrick|jack|mary|patricia|jennifer|linda|elizabeth|barbara|susan|jessica|sarah|karen|nancy|lisa|margaret|sandra|ashley|emily|kimberly|donna|michelle|carol|amanda|melissa|deborah|stephanie|rebecca|laura|sharon|cynthia|kathleen|amy|angela|anna|maria|jose|juan|carlos|luis)\b/i;
+const FIELD = /^(?:total|partial|knee|hip|shoulder|ankle|foot|hand|wrist|elbow|spine|spinal|lumbar|cervical|femoral|femur|tibial?|humeral|radius|distal|proximal|rotator|cuff|tendon|ligament|fracture|repair|replacement|arthroplasty|arthroscop\w*|surgery|reconstruction|osteo\w*|arthritis|anterior|posterior|medial|lateral|meniscal|meniscus|acl|pcl|tka|tha|disease|syndrome|injury|treatment|therapy|physical|failed|revision|chronic|acute|bilateral|left|right|male|female|man|woman|patient|patients|with|and|for|in|of|versus|vs|the|after|trial|review|unicompartmental|oxford|bankart|colles|smith|hill|sachs|achilles|baker|jones|lisfranc|perthes|dupuytren|osgood|schlatter|charcot|ilizarov|latarjet|weber|garden|salter|harris)$/i;
+export function mayBePerson(text) {
+  const s = String(text ?? ''), age = AGE.exec(s); if (!age) return false;
+  const pair = [...s.matchAll(/(?<![\p{L}])(\p{Lu}[\p{Ll}'’-]+) (?=(\p{Lu}[\p{Ll}'’-]+))/gu)].some((m) => !FIELD.test(m[1]) && !FIELD.test(m[2]));
+  const place = /^\W*(?:(?:from|in) )?(\p{Lu}\p{Ll}+)/u.exec(s.slice(age.index + age[0].length))?.[1];
+  return pair || FIRST.test(s) || Boolean(place && !FIELD.test(place));
 }
 export function yearProblem(v, now = new Date()) {
   const t = String(v ?? '').trim();

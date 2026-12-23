@@ -51,8 +51,10 @@ followed to the reference list.
 ### How the check works
 
 - **Found or not.** Each DOI and PMID is looked up in PubMed. If PubMed answers with an error, the verdict is "not checked", never "not in PubMed".
-- **Title.** Where the answer gives a title, three quarters of the words of PubMed's title, or its whole main part, must be there. Very short titles can slip through, so the real title is always shown.
-- **Quotes.** Words are matched against the abstract, with numbers, decimal points, `<`, `>`, `=`, `±`, `%` and minus signs. If only a number or sign differs, the quote is "changed". If the abstract says "no", "not" or similar just before the quoted words, that is flagged. Quoting a title supports nothing.
+- **Title.** Where the answer gives a title, three quarters of the words of PubMed's title, or its whole main part, must be there. Very short titles can slip through, so the real title is always shown. Only a full reference states a title; a note beside a number is shown with the real title and not judged.
+- **Author and year.** Where an author or a year stands beside a number, it is compared with that paper's authors, all of them, and its year, one year either way. A PMID and a DOI given together must be one paper.
+- **Journal citations.** `N Engl J Med 2013;368:1675` and PMC numbers are looked up in PubMed. Web links are listed as not checked, with the link to open.
+- **Quotes.** Words are matched against the abstract, with numbers, decimal points, `<`, `>`, `=`, `±`, `%` and minus signs. If only a number or sign differs, the quote is "changed". If the abstract says "no", "not" or similar just before the quoted words, that is flagged. A quote with `...` or `[they]` in it is found when every piece is there in order, and is marked as having words left out. Quoting a title supports nothing.
 - **Sentences.** A sentence is flagged when its source is missing, retracted, under a wrong title or misquoted. A real citation with no quote is "no quote to check".
 - **Says more than its papers.** Each sentence is compared with every paper it cites: cause claimed from a study that is not a trial, prediction with no accuracy figure, stronger words than the abstract, a limit left out, or doubt pushed past the source. The idea is Billi's (*The Claims We Don't Quite Make*, 2026). It compares words, not meaning.
 - **References with no number** are looked up by title. "Found" needs the title and also an author or year that fits. A real title with other authors or another year is flagged, and so is a title PubMed does not have. A source named only in passing, such as (Smith, 2019) with no list, is listed as not checked.
@@ -63,8 +65,8 @@ followed to the reference list.
 |---|---|---|
 | `run` | DOIs an answer cites; with `--adapter chat`, the case text | CrossRef; the endpoint you name |
 | `refs` | DOIs | CrossRef |
-| `topic` | the topic; with `--answer`, the DOIs and PMIDs in it and the titles of references with no number | PubMed |
-| `check` | the DOIs and PMIDs in the answer, and the titles of references with no number | PubMed |
+| `topic` | the topic; with `--answer`, the DOIs, PMIDs and PMC numbers in it, and the title, or the journal, year, volume and page, of references with no number | PubMed |
+| `check` | the DOIs, PMIDs and PMC numbers in the answer, and the title, or the journal, year, volume and page, of references with no number | PubMed |
 | `ask` | the question, DOIs and PMIDs; the prompt with the abstracts | PubMed; the endpoint you name |
 | `screen`, `packet`, `tally`, `delta`, `compare`, `validate`, `hash` | nothing | |
 

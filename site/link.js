@@ -21,9 +21,11 @@
   }
   var share = $('share');
   if (share) share.addEventListener('click', function () {
-    var p = new URLSearchParams({ q: topic.value.trim().slice(0, 300) });
-    if (scope && scope.value !== 'jbjs' && SCOPES.indexOf(scope.value) >= 0) p.set('scope', scope.value);
-    if (since && /^\d{4}$/.test(since.value.trim())) p.set('since', since.value.trim());
+    var p = new URLSearchParams({ q: (share.dataset.q || topic.value).trim().slice(0, 300) });
+    // What was checked, not what is in the boxes now.
+    var where = share.dataset.scope || (scope && scope.value), from = share.dataset.q ? share.dataset.since : since && since.value.trim();
+    if (where !== 'jbjs' && SCOPES.indexOf(where) >= 0) p.set('scope', where);
+    if (/^\d{4}$/.test(from || '')) p.set('since', from);
     var url = location.origin + '/check#' + p.toString();
     var done = function (t) { share.textContent = t; setTimeout(function () { share.textContent = 'Copy a link to this topic'; }, 2500); };
     try { navigator.clipboard.writeText(url).then(function () { done('Link copied'); }, function () { prompt('Copy this link', url); }); }

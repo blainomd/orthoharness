@@ -25,7 +25,7 @@ body{margin:0;background:var(--bg);color:var(--text);font:400 17px/1.65 Inter,sy
 a{color:var(--mint2)}
 .w{max-width:1080px;margin:0 auto;padding:0 20px}
 header.top{border-bottom:1px solid var(--line)}
-header.top .w{display:flex;justify-content:space-between;align-items:center;min-height:60px;gap:12px}
+header.top .w{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;min-height:60px;gap:12px}
 .brand{font:600 15px/1 var(--mono);color:var(--text);text-decoration:none;letter-spacing:.02em}
 .nav{display:flex;gap:4px;flex-wrap:wrap}
 .nav a{display:inline-flex;align-items:center;min-height:44px;padding:0 10px;font:500 12px/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--mute);text-decoration:none}
@@ -70,6 +70,7 @@ pre{margin:14px 0 22px;padding:16px;background:#050b15;color:#c7f9e3;border:1px 
 .pull{margin:36px 0 0;padding-left:18px;border-left:3px solid var(--amber);font:italic 400 clamp(22px,2.6vw,30px)/1.35 var(--serif);color:var(--text);max-width:860px}
 footer{padding:40px 0 calc(40px + env(safe-area-inset-bottom));font-size:14px;color:var(--dim)}
 footer p{max-width:none}
+footer,.w p,h1,h2,h3,.btn{overflow-wrap:anywhere}
 @media (max-width:860px){
  section{padding:52px 0}
  .rh{display:none}

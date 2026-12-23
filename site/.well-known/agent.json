@@ -3,7 +3,7 @@
   "name": "OrthoHarness",
   "url": "https://orthoharness.com",
   "updated": "2026-12-23",
-  "summary": "For orthopaedic surgeons, researchers and device or AI teams: check an AI answer against the published orthopaedic evidence. A topic is counted across the JBJS journals by level of evidence; an AI answer's DOIs, PMIDs, stated titles and quotes, and the titles of references with no number, are checked, with or without a topic, against PubMed by fixed rules, in the browser, with no AI judge and nothing stored. The check runs at orthoharness.com/check and also at decisionindex.com/ortho (draft until surgeons approve the key). This name and tool are available to acquire or license (non-exclusive) for orthopaedic device and AI makers.",
+  "summary": "For orthopaedic surgeons, researchers and device or AI teams: check an AI answer against the published orthopaedic evidence. A topic is counted across the JBJS journals by level of evidence; an AI answer's DOIs, PMIDs, stated titles, authors, years and quotes, and the title, or the journal, year, volume and page, of references with no number, are checked, with or without a topic, against PubMed by fixed rules, in the browser, with no AI judge and nothing stored. The check runs at orthoharness.com/check and also at decisionindex.com/ortho (draft until surgeons approve the key). This name and tool are available to acquire or license (non-exclusive) for orthopaedic device and AI makers.",
   "audience": [
     "orthopaedic-surgeon",
     "researcher",

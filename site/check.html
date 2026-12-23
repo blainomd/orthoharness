@@ -27,8 +27,8 @@ body{margin:0;background:var(--bg);color:var(--text);font:400 17px/1.65 Inter,sy
 a{color:var(--mint2)}
 .w{max-width:1080px;margin:0 auto;padding:0 20px}
 header.top{border-bottom:1px solid var(--line)}
-header.top .w{display:flex;justify-content:space-between;align-items:center;min-height:60px;gap:12px}
-.brand{font:600 15px/1 var(--mono);color:var(--text);text-decoration:none;letter-spacing:.02em}
+header.top .w{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;min-height:60px;gap:12px}
+.brand{overflow-wrap:anywhere;font:600 15px/1 var(--mono);color:var(--text);text-decoration:none;letter-spacing:.02em}
 .nav{display:flex;gap:4px;flex-wrap:wrap}
 .nav a{display:inline-flex;align-items:center;min-height:44px;padding:0 10px;font:500 12px/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--mute);text-decoration:none}
 .hero{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:48px;align-items:center}
@@ -95,6 +95,8 @@ button.btn{cursor:pointer}
 .lv div{background:var(--card);padding:16px}
 .lv b{display:block;font:400 34px/1 var(--serif);font-variant-numeric:tabular-nums}
 .lv span{font:500 11px/1.4 var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--mute)}
+footer a,footer p,.note,h1,h2,h3,ul.recs li,.sum,.btn{overflow-wrap:anywhere}
+@media (max-width:22em){.row2,.lv{grid-template-columns:minmax(0,1fr)!important}}
 @media (max-width:640px){.lv{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .ro{margin:18px 0;padding:14px 16px;border-left:3px solid var(--amber);background:var(--card);color:var(--text);max-width:820px}
 ul.recs{list-style:none;padding:0;margin:8px 0 26px;max-width:860px}
@@ -112,6 +114,7 @@ details{margin:18px 0;border-top:1px solid var(--line);max-width:860px}
 summary{padding:12px 0;min-height:44px;cursor:pointer;color:var(--text)}
 #out h2:focus{outline:none}
 .ponly{display:none}
+#out.old,#out.old + .after{opacity:.55}
 .btn[hidden]{display:none}
 #say:not(:empty){margin-top:12px}
 #say.vh{position:absolute;width:1px;height:1px;margin:0;overflow:hidden;clip-path:inset(50%)}
@@ -145,10 +148,11 @@ h3{font:400 24px/1.25 var(--serif);margin:28px 0 6px}
       <div><label for="scope">Where to look</label><select id="scope" name="scope"><option value="jbjs">Every JBJS journal</option><option value="ortho">Orthopaedic journals</option><option value="all">All of PubMed</option></select></div>
       <div><label for="since">Published since</label><input type="text" id="since" name="since" inputmode="numeric" maxlength="4" placeholder="any year"></div>
     </div>
-    <p class="note">Never type patient information. Your topic, the citation numbers and the titles of references with no number go straight to PubMed, as if you searched there. The rest stays in your browser.</p>
+    <p class="note">Never type patient information. PubMed gets your topic and each reference’s number, title or journal place, as if you searched there. The rest stays in your browser.</p>
     <div class="btns"><button class="btn p" id="go" type="submit">Check</button><button class="btn" id="stop" type="button" hidden>Stop</button></div>
   </form>
   <p id="say" class="note" role="status"></p>
+  <p id="old" class="ro" role="status" hidden></p>
   <div id="out"></div>
   <div class="after">
     <h2>Done.</h2>
@@ -161,14 +165,14 @@ h3{font:400 24px/1.25 var(--serif);margin:28px 0 6px}
 </div></section>
 <section class="low"><div class="w">
   <p class="k">What this is, and is not</p>
-  <p><strong>Checked:</strong> that each DOI and PMID is in PubMed, that it belongs to the title the answer gives, and that quoted words, numbers and signs are in that paper&apos;s abstract. A reference with no number is looked up by its title. By fixed rules in open code. No AI writes or judges anything here.</p>
-  <p><strong>Not checked:</strong> whether a real paper supports the claim, anything only in the full text, and sources named only in passing, such as (Smith, 2019), which are listed. A topic search shows titles PubMed lists, sorted by its own publication types. The newest may not be typed yet.</p>
+  <p><strong>Checked:</strong> that each DOI and PMID is in PubMed, that it belongs to the title the answer gives, and that quoted words, numbers and signs are in that paper&apos;s abstract. A number beside a different author or year is flagged. A reference with no number is looked up by its title, or by its journal, year, volume and page. By fixed rules in open code. No AI writes or judges anything here.</p>
+  <p><strong>Not checked:</strong> whether a real paper supports the claim, anything only in the full text, web links, and sources named only in passing, such as (Smith, 2019). Those are listed. A topic search shows titles PubMed lists, sorted by its own publication types. The newest may not be typed yet.</p>
   <p><strong>A flag is a reason to look, not a finding.</strong> A person still reads the paper. <a href="https://github.com/blainomd/orthoharness#how-the-check-works" target="_blank" rel="noopener">How each rule works</a>.</p>
 </div></section>
 </main>
 <footer><div class="w"><p>orthoharness · Apache-2.0 · a reference implementation, not a validated benchmark · <a href="/">home</a></p></div></footer>
 <script type="module">
-import { checkTopic, checkAnswer, answerView, doneLine, leftOutTitle, citesAllStrong, groundedPrompt, fetchAbstracts, personDetails, yearProblem } from '/topic.mjs?v=adc00ede7028';
+import { checkTopic, checkAnswer, answerView, doneLine, leftOutTitle, citesAllStrong, groundedPrompt, fetchAbstracts, personDetails, mayBePerson, yearProblem } from '/topic.mjs?v=1a93070e3af4';
 const $ = (s) => document.querySelector(s);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const out = $('#out'), go = $('#go'), stop = $('#stop'), say = $('#say');
@@ -180,7 +184,7 @@ function list(recs) {
 }
 function rows(rs) {
   const ul = el('ul', 'recs');
-  for (const r of rs) { const li = el('li'); li.append(el('span', 'v ' + r.tone, r.tag), el('span', null, r.text)); if (r.link) li.append(document.createElement('br'), link(r.link.text, r.link.url)); if (r.meta) li.append(el('span', 'meta', r.meta)); if (r.say) li.append(el('span', 'why', r.say)); ul.append(li); }
+  for (const r of rs) { const li = el('li'); li.append(el('span', 'v ' + r.tone, r.tag), el('span', null, r.text)); if (r.link) li.append(document.createElement('br'), link(r.link.text, r.link.url)); if (r.more) { const m = el('span', 'why'); m.append(link(r.more.text, r.more.url)); li.append(m); } if (r.meta) li.append(el('span', 'meta', r.meta)); if (r.say) li.append(el('span', 'why', r.say)); ul.append(li); }
   return ul;
 }
 function fold(title, ...kids) { const d = el('details'); d.append(el('summary', null, title), ...kids); return d; }
@@ -221,21 +225,35 @@ function topicPart(e) {
   box.push(b);
   return box;
 }
-let running = null;
+let running = null, checked = null, sure = null;
+// A result belongs to what was checked, not to what is in the boxes now.
+const now = () => [$('#topic').value.trim(), $('#answer').value.trim(), $('#scope').value, $('#since').value.trim()];
+const stale = () => {
+  const changed = checked !== null && now().some((x, i) => x !== checked[i] && (i < 2 || checked[0] || $('#topic').value.trim()));
+  out.classList.toggle('old', changed); $('#old').hidden = !changed;
+  if (changed) $('#old').textContent = 'This result is for ' + (checked[0] ? 'the topic “' + checked[0] + '”' + (checked[1] ? ' and the answer you pasted before' : '') : 'the answer you pasted before') + '. Press Check again.';
+};
+for (const kind of ['input', 'change']) $('#f').addEventListener(kind, stale);
 stop.addEventListener('click', () => running?.abort());
 $('#f').addEventListener('submit', async (ev) => {
   ev.preventDefault();
   const topic = $('#topic').value.trim(), answer = $('#answer').value.trim(), year = $('#since').value.trim();
-  const refuse = (text, at) => { say.textContent = ''; out.replaceChildren(el('p', 'ro', text)); at.focus(); };
+  const refuse = (text, at, ...more) => { say.textContent = ''; checked = null; stale(); const p = el('p', 'ro', text); out.replaceChildren(p, ...more); at.focus(); };
   if (!topic && !answer) return refuse('Paste an AI answer, or type a topic.', $('#answer'));
   const bad = yearProblem(year); if (topic && bad) return refuse(bad, $('#since'));
   // The topic goes to PubMed as typed, so it is looked at here first. The answer stays in the browser.
   const person = personDetails(topic);
   if (person.length) return refuse('This looks like a patient detail (' + person.join(', ') + '). Take it out of the topic before searching. Nothing was sent.', $('#topic'));
+  if (sure !== topic && mayBePerson(topic)) {
+    const yes = el('button', 'btn', 'Search anyway'); yes.type = 'button';
+    yes.addEventListener('click', () => { sure = topic; $('#f').requestSubmit(); });
+    return refuse('Could this topic point to a person? Use only the condition and the treatment. Nothing was sent.', $('#topic'), yes);
+  }
   const inAnswer = personDetails(answer, { answer: true });
   running = new AbortController();
   const opts = { signal: running.signal, onStep: (t) => { say.textContent = t + '\u2026'; } };
-  go.disabled = true; go.textContent = 'Checking\u2026'; stop.hidden = false; say.className = 'note'; say.textContent = 'Asking PubMed\u2026'; out.replaceChildren();
+  go.disabled = true; go.textContent = 'Checking\u2026'; stop.hidden = false; say.className = 'note'; say.textContent = 'Asking PubMed\u2026'; checked = null; stale(); out.replaceChildren();
+  const asked_for = now();
   try {
     let e = null, topicFailed = null;
     if (topic) { try { e = await checkTopic(topic, { ...opts, scope: $('#scope').value, since: year || undefined }); } catch (err) { if (err.stopped || !answer) throw err; topicFailed = err; } }
@@ -247,7 +265,8 @@ $('#f').addEventListener('submit', async (ev) => {
     if (topicFailed) out.append(el('p', 'ro', 'The topic search did not finish (' + topicFailed.message + '). The answer was still checked.'));
     if (e) out.append(...topicPart(e));
     $('#done').textContent = doneLine(e, a);
-    $('#share').style.display = topic ? '' : 'none';
+    $('#share').style.display = topic ? '' : 'none'; Object.assign($('#share').dataset, { q: topic, scope: asked_for[2], since: year });
+    checked = asked_for; stale();
     // Spoken once by a screen reader; the same words are the first line of the result.
     say.className = 'note vh'; say.textContent = a ? answerView(a, answer).summary[0] : e.total.toLocaleString() + ' matching articles.';
     const h = out.querySelector('h2'); h.focus({ preventScroll: true }); if (a) h.scrollIntoView({ block: 'start' });
