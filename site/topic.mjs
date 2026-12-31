@@ -188,7 +188,9 @@ const NAME = String.raw`\p{Lu}[\p{L}'’\-]+(?: \p{Lu}[\p{L}'’\-]+)?`;
 const NOT_NAMES = /^(?:january|february|march|april|may|june|july|august|september|october|november|december|spring|summer|fall|autumn|winter|in|the|this|that|these|a|an|study|studies|trial|trials|review|guideline|guidelines|cohort|since|until|from|early|late|updated?|table|figure|phase|level|version|published|accessed|aaos|and|or)\b/i;
 // "Smith et al.", "Smith and colleagues", "Smith & coworkers"; and "Smith's group", where the word before may be a place.
 const AND_CO = String.raw`(?:et al\.?|(?:and|&) (?:his |her |their )?(?:colleagues|co-?workers|associates|co-?authors|co-?investigators|collaborators|others))`;
-const ET_AL = String.raw`(?:${AND_CO}|(?<=['’]s )(?:group|team|trial|study))`;
+// No lookbehind anywhere in this file: Safari before 16.4 cannot read a script that holds one, so nothing here would run.
+const NAMES_OWN = String.raw`\p{Lu}(?:[\p{L}'’\-]+ \p{Lu})?[\p{L}'’\-]*['’]s`, OWNED = '(?:group|team|trial|study)';
+const noOthers = (t) => t.replace(new RegExp(String.raw`(['’]s )${OWNED}|${AND_CO}`, 'g'), (_, own) => `${own ?? ''} `);
 const WITH_CO = new RegExp(AND_CO, 'i');
 export function authorYears(text) {
   const s = String(text ?? ''), out = [];
@@ -198,16 +200,16 @@ export function authorYears(text) {
     if (lead && NOT_NAMES.test(lead) && (/&| and |['’]s /.test(t) || WITH_CO.test(t))) { t = t.slice(lead.length); index += lead.length; name = name.slice(lead.length); }
     if (!NOT_NAMES.test(name) && !out.some((o) => index < o.end && index + t.length > o.index)) out.push({ text: t, index, end: index + t.length, name: name.split(/[ ,]/)[0], year });
   };
-  for (const m of s.matchAll(new RegExp(String.raw`(${NAME})(?:,? ${ET_AL},?|(?:, ${NAME})*,? (?:and|&) ${NAME})?,? ?\(((?:19|20)\d{2})[a-z]?\)`, 'gu'))) add(m[0], m.index, m[1], m[2]);
+  for (const m of s.matchAll(new RegExp(String.raw`(?:(${NAMES_OWN}) ${OWNED},?|(${NAME})(?:,? ${AND_CO},?|(?:, ${NAME})*,? (?:and|&) ${NAME})?),? ?\(((?:19|20)\d{2})[a-z]?\)`, 'gu'))) add(m[0], m.index, m[1] ?? m[2], m[3]);
   for (const m of s.matchAll(/\(([^()]{5,300})\)/g)) {
     let at = m.index + 1;
     for (const part of m[1].split(';')) {
-      const x = new RegExp(String.raw`^\s*(?:(?:see|e\.g\.|cf\.),? )?((${NAME})(?:,? ${ET_AL}|(?:, ${NAME})*,? (?:and|&) ${NAME})?,? ((?:19|20)\d{2})[a-z]?)\s*(?:[,:]?\s*(?:PMID|doi|https?:|10\.\d|\[).*)?$`, 'u').exec(part);
-      if (x) add(x[1], at + part.indexOf(x[1]), x[2], x[3]);
+      const x = new RegExp(String.raw`^\s*(?:(?:see|e\.g\.|cf\.),? )?((?:(${NAMES_OWN}) ${OWNED}|(${NAME})(?:,? ${AND_CO}|(?:, ${NAME})*,? (?:and|&) ${NAME})?),? ((?:19|20)\d{2})[a-z]?)\s*(?:[,:]?\s*(?:PMID|doi|https?:|10\.\d|\[).*)?$`, 'u').exec(part);
+      if (x) add(x[1], at + part.indexOf(x[1]), x[2] ?? x[3], x[4]);
       at += part.length + 1;
     }
   }
-  for (const m of s.matchAll(new RegExp(String.raw`(${NAME}) ${ET_AL},? ((?:19|20)\d{2})\b`, 'gu'))) add(m[0], m.index, m[1], m[2]);
+  for (const m of s.matchAll(new RegExp(String.raw`(?:(${NAMES_OWN}) ${OWNED}|(${NAME}) ${AND_CO}),? ((?:19|20)\d{2})\b`, 'gu'))) add(m[0], m.index, m[1] ?? m[2], m[3]);
   return out.sort((a, b) => a.index - b.index);
 }
 // Some journal links hold the DOI in another form. Only links whose DOI is certain are read this way.
@@ -375,7 +377,7 @@ const isAuthors = (x) => /\bet al\b/i.test(x) || /(?:^|[\s&,])[\p{Lu}][\p{L}'’
 export function refTitle(text) {
   const t = noIds(String(text)).replace(/\bvs\./gi, 'vs').replace(/\s+/g, ' ');
   const quoted = /["“]([^"“”]{12,400})["”]/.exec(t)?.[1];
-  const parts = quoted ? [quoted] : t.split(/[.?!]\s+|(?<=\((?:19|20)\d{2}[a-z]?\))[.,:]?\s+/).map((x) => x.trim());
+  const parts = quoted ? [quoted] : t.replace(/(\((?:19|20)\d{2}[a-z]?\))[.,:]?\s+/g, '$1\n').split(/[.?!]\s+|\n/).map((x) => x.trim());
 // The title is the first part that is not an author, a year or the group that wrote it. If that is only a word or two,
   // it cannot be looked up safely, and the journal's name after it must not be taken for it.
   const org = (x, k) => /\b(?:academy|association|society|group|committee|organi[sz]ation|collaborat\w+|investigators|institute|college|cent(?:er|re)s?)\b/i.test(x) && titleWords(x).length <= 8 && titleWords(parts[k + 1] ?? '').length >= 3;
@@ -408,7 +410,7 @@ function statedAuthors(line) {
   const out = authorYears(line);
   // "Smith 2013 found ..."
   for (const m of line.matchAll(new RegExp(String.raw`(${NAME}) ((?:19|20)\d{2})[a-z]?(?=[\s,])`, 'gu'))) if (REPORTS.test(line.slice(m.index + m[0].length)) && !NOT_NAMES.test(m[1]) && !out.some((o) => m.index < o.end && m.index + m[0].length > o.index)) out.push({ text: m[0], index: m.index, end: m.index + m[0].length, year: m[2] });
-  for (const m of line.matchAll(new RegExp(String.raw`(${NAME}) ${ET_AL}(?![\p{L}-])`, 'gu'))) if (!out.some((o) => m.index < o.end && m.index + m[0].length > o.index)) out.push({ text: m[0], index: m.index, end: m.index + m[0].length, year: null });
+  for (const m of line.matchAll(new RegExp(String.raw`(?:${NAMES_OWN} ${OWNED}|${NAME} ${AND_CO})(?![\p{L}-])`, 'gu'))) if (!out.some((o) => m.index < o.end && m.index + m[0].length > o.index)) out.push({ text: m[0], index: m.index, end: m.index + m[0].length, year: null });
   return out.sort((a, b) => a.index - b.index);
 }
 const NOT_PEOPLE = /\b(?:surgeons?|patients?|researchers?|authors?|investigators?|doctors?|clinicians?|experts?|reviewers?|cochrane|nice|who|network|group|collaboration|association|academy|society|registry|med|surg|surgery|journal)\b/i;
@@ -425,10 +427,10 @@ const REPORTS = /^[\s,]*(?:also |later |then |have |has |had )?(?:found|saw|show
 // null when the name and year fit the record, or cannot be judged. soft: it may not be a person, so the page asks and does not accuse.
 function misnamed(m, rec) {
   const real = new Set(rec.authors.flatMap(nameParts));
-  const author = !real.size || rec.group || nameParts(m.text.replace(new RegExp(ET_AL, 'g'), ' ').replace(/\band\b/g, ' ')).some((x) => real.has(x));
+  const author = !real.size || rec.group || nameParts(noOthers(m.text).replace(/\band\b/g, ' ')).some((x) => real.has(x));
   const year = m.year == null || rec.year == null || Math.abs(Number(m.year) - rec.year) <= 1;
   if (author) return year ? null : { said: m.text };
-  const etal = WITH_CO.test(m.text), name = m.text.replace(new RegExp(ET_AL, 'g'), ' ');
+  const etal = WITH_CO.test(m.text), name = noOthers(m.text);
   if (etal ? NOT_PEOPLE.test(name) && year : notPerson(name, rec)) return null;
   const who = m.text.replace(/[\s,(]*(?:19|20)\d{2}[a-z]?\)?$/, '').replace(/,$/, '').trim();
   const sure = etal || !year || /&| and /.test(m.text) || !m.text.endsWith(')') || /['’]s /.test(m.text) || REPORTS.test(m.after ?? '') || /\b(?:by|per|see)\s+$/i.test(m.lead ?? '');
@@ -704,7 +706,7 @@ export function extractQuotes(text) {
   // pair a short quote's closing mark with the next quote's opening one.
   const double = [...s.matchAll(/["“]([^"“”]*)["”]/g)].map((m) => ({ index: m.index, all: m[0], text: m[1], least: 5 }));
   // Single marks are also apostrophes, so only a long run counts, opened after a space and closed before one.
-  const single = [...s.matchAll(/(?<=^|[\s(\[:,])['‘](\p{L}(?:[^'‘’"“”\n]|(?<=\p{L})['’](?=\p{L}))*)['’](?=[\s.,;:)\]]|$)/gu)].map((m) => ({ index: m.index, all: m[0], text: m[1], least: 8 }))
+  const single = [...s.matchAll(/(^|[\s(\[:,])(['‘]((?=\p{L})(?:\p{L}['’](?=\p{L})|[^'‘’"“”\n])*)['’])(?=[\s.,;:)\]]|$)/gu)].map((m) => ({ index: m.index + m[1].length, all: m[2], text: m[3], least: 8 }))
     .filter((m) => !double.some((d) => m.index < d.index + d.all.length && m.index + m.all.length > d.index));
   for (const m of [...double, ...single].sort((a, b) => a.index - b.index)) {
     const quote = m.text.trim();
@@ -776,9 +778,15 @@ export function quoteMatch(quote, abstractText) {
   };
   return walk(0, 0);
 }
+// Cut after each full stop, question or exclamation mark that a capital follows.
+function cutAtCapitals(t) {
+  const out = []; let from = 0;
+  for (const m of t.matchAll(/[.!?]\s+(?=[A-Z])/g)) { out.push(t.slice(from, m.index + 1)); from = m.index + m[0].length; }
+  return [...out, t.slice(from)];
+}
 function matchPiece(quote, abstractText, from = 0) {
   const none = { verdict: null }; const q = quoteTokens(quote); if (!q.length) return none;
-  const a = String(abstractText ?? '').split(/(?<=[.!?])\s+(?=[A-Z])/).flatMap((x, i) => quoteTokens(x).map((t) => ({ t, i })));
+  const a = cutAtCapitals(String(abstractText ?? '')).flatMap((x, i) => quoteTokens(x).map((t) => ({ t, i })));
   const spots = (needle, hay) => { const out = []; for (let i = 0; i + needle.length <= hay.length; i++) { let k = 0; while (k < needle.length && hay[i + k].t === needle[k]) k++; if (k === needle.length) out.push(i); } return out; };
   let dropped = false;
   for (const at of spots(q, a)) {
@@ -836,7 +844,7 @@ export function conclusionOf(text) {
   const t = String(text ?? '');
   const m = /\bConclusions?(?: and (?:Clinical )?Relevance)?\s*[:.]?\s+([\s\S]+?)(?:\s+(?:Level of Evidence|ClinicalTrials\.gov|Trial registration|©)|$)/i.exec(t);
   if (m) return m[1].trim();
-  const sents = t.split(/(?<=[.!?])\s+(?=[A-Z])/); return (sents[sents.length - 1] ?? '').trim();
+  const sents = cutAtCapitals(t); return (sents[sents.length - 1] ?? '').trim();
 }
 export function claimFlags(sentence, rec, abstractText) {
   const s = String(sentence), a = String(abstractText ?? ''), design = rec?.design ?? 'study';
@@ -1120,8 +1128,8 @@ export function doneLine(e, a) {
 const PERSON = [
   ['a date of birth', /\b(?:dob|d\.o\.b\.|date of birth|born on)\b/i, true],
   ['a record number', /\b(?:mrn|medical record|patient id|accession)\b\W*(?:(?:number|no|id)\b\W*)?[a-z-]*\d/i, true],
-  ['a phone number', /(?<![\d./-])(?:\+?1[ .-]?)?\(?\d{3}\)?[ .-]\d{3}[ .-]\d{4}(?![\d-])/, true],
-  ['a social security number', /(?<![\d-])\d{3}-\d{2}-\d{4}(?![\d-])/, true],
+  ['a phone number', /(?:^|[^\d./-])(?:\+?1[ .-]?)?\(?\d{3}\)?[ .-]\d{3}[ .-]\d{4}(?![\d-])/, true],
+  ['a social security number', /(?:^|[^\d-])\d{3}-\d{2}-\d{4}(?![\d-])/, true],
   ['a date', /\b\d{1,2}[/.-]\d{1,2}[/.-](?:19|20)?\d{2}\b|\b(?:19|20)\d{2}-\d{1,2}-\d{1,2}\b|\b(?:jan|feb|mar|apr|may|june?|july?|aug|sept?|oct|nov|dec)[a-z]*\.? \d{1,2},? (?:19|20)\d{2}\b/i, false],
   ['an email address', /[^\s@]+@[^\s@]+\.[a-z]{2,}/i, false],
   ['a name', /\b(?:Mr|Mrs|Ms|Miss)\.? \p{Lu}\p{L}+/u, false],
@@ -1139,7 +1147,7 @@ const FIRST = /\b(?:james|john|robert|michael|william|david|richard|joseph|thoma
 const FIELD = /^(?:total|partial|knee|hip|shoulder|ankle|foot|hand|wrist|elbow|spine|spinal|lumbar|cervical|femoral|femur|tibial?|humeral|radius|distal|proximal|rotator|cuff|tendon|ligament|fracture|repair|replacement|arthroplasty|arthroscop\w*|surgery|reconstruction|osteo\w*|arthritis|anterior|posterior|medial|lateral|meniscal|meniscus|acl|pcl|tka|tha|disease|syndrome|injury|treatment|therapy|physical|failed|revision|chronic|acute|bilateral|left|right|male|female|man|woman|patient|patients|with|and|for|in|of|versus|vs|the|after|trial|review|unicompartmental|oxford|bankart|colles|smith|hill|sachs|achilles|baker|jones|lisfranc|perthes|dupuytren|osgood|schlatter|charcot|ilizarov|latarjet|weber|garden|salter|harris)$/i;
 export function mayBePerson(text) {
   const s = String(text ?? ''), age = AGE.exec(s); if (!age) return false;
-  const pair = [...s.matchAll(/(?<![\p{L}])(\p{Lu}[\p{Ll}'’-]+) (?=(\p{Lu}[\p{Ll}'’-]+))/gu)].some((m) => !FIELD.test(m[1]) && !FIELD.test(m[2]));
+  const pair = [...s.matchAll(/(?:^|[^\p{L}])(\p{Lu}[\p{Ll}'’-]+)(?= (\p{Lu}[\p{Ll}'’-]+))/gu)].some((m) => !FIELD.test(m[1]) && !FIELD.test(m[2]));
   const place = /^\W*(?:(?:from|in) )?(\p{Lu}\p{Ll}+)/u.exec(s.slice(age.index + age[0].length))?.[1];
   return pair || FIRST.test(s) || Boolean(place && !FIELD.test(place));
 }
