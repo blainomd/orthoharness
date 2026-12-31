@@ -25,6 +25,7 @@ The site does its job on its own pages. **Never add back the 301s that sent `/ch
 - `site/steps.js`: counts start, result and next on this host only. Never what was typed or shown.
 - The Content-Security-Policy in `firebase.hosting.json` names each inline script by hash: editing one means a new hash (`npm test` fails until it matches). `connect-src` must keep eutils.ncbi.nlm.nih.gov or the check cannot reach PubMed.
 - Fonts (2026-12-23): Inter, JetBrains Mono and Source Serif 4 are served from `site/fonts` through `site/fonts.css`, with their licence in `site/fonts/OFL.txt`. The only other host a page contacts on its own is PubMed; `test/fonts.test.mjs` holds that. Never link an outside font, script, image or style. Browsers keep a font file for a year, so changed bytes need a new file name.
+- Older phones (2026-12-31): Safari before 16.4 refuses a whole script that holds a regular-expression lookbehind, so the check never starts there. Write none in anything served; `test/older-phones.test.mjs` holds that.
 - Deploy trap: the files go straight into the deploy folder beside `firebase.json`, never in a `site/` subfolder. That mistake made every page a 404 for four minutes on 2026-11-20. Check `/` and `/check` for a 200 right after each release.
 - decisionindex.com/ortho runs the same check as part of its own set.
 - Do not add features on a guess: under 20 views a week the counts say nothing.
