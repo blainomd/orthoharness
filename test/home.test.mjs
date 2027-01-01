@@ -21,7 +21,7 @@ test('the home: box first, the topic folded, the warning and the button before a
   assert.ok(!/<details id="more"/.test(check), 'on /check the topic is always in view');
   for (const id of ['f', 'answer', 'topic', 'scope', 'since', 'go', 'sample', 'stop', 'say', 'old', 'out', 'done', 'print', 'share', 'more']) assert.equal(home.split(`id="${id}"`).length, 2, id);
 });
-test('the sample says it is one, and shows a real paper, a wrong author and an invented number', async () => {
+test('the sample says it is one, and shows a real paper, a false title and an invented number', async () => {
   const text = /const SAMPLE = '([^']+)'/.exec(check)[1];
   assert.match(text, /^Sample answer/);
   assert.match(check, /written for this page with two mistakes planted in it/);

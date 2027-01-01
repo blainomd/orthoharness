@@ -474,7 +474,7 @@ test('an answer is checked with no topic: real is REAL, and nothing is said to b
   assert.deepEqual(verdicts(a), { 'PMID 100': 'REAL', '10.9999/none': 'NOT_IN_PUBMED' });
   assert.deepEqual(a.left_out, []);
   assert.equal(gateSentences('Surgery was "no better than those after a sham procedure" (PMID 100).', a)[0].verdict, 'KEPT');
-  assert.match(answerSummary(a)[0], /^1 of 2 citations is not in PubMed\. 1 is real\./);
+  assert.match(answerSummary(a)[0], /^1 of 2 citations is not in PubMed\. 1 is a real number with no title to compare\./);
 });
 
 test('a real number under another paper\'s title is caught, in a reference list, a link and a quoted title', async () => {

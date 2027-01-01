@@ -51,7 +51,7 @@ followed to the reference list.
 ### How the check works
 
 - **Found or not.** Each DOI and PMID is looked up in PubMed. If PubMed answers with an error, the verdict is "not checked", never "not in PubMed".
-- **Title.** Where the answer gives a title, three quarters of the words of PubMed's title, or its whole main part, must be there. Very short titles can slip through, so the real title is always shown. Only a full reference states a title; a note beside a number is shown with the real title and not judged.
+- **Title.** Where the answer gives a title, three quarters of the words of PubMed's title, or its whole main part, must be there. Very short titles can slip through, so the real title is always shown. A full reference is compared wherever it stands: in a list, on its own line, after a bullet or in brackets. When the answer gives no title, the result says "Real number, title not compared" and does not count it as real. A note beside a number is shown with the real title and not judged.
 - **Author and year.** Where an author or a year stands beside a number, it is compared with that paper's authors, all of them, and its year, one year either way. A place, a journal or a trial name is not taken for an author; when it is not clear that a word is a person, the page asks and does not flag. A PMID and a DOI given together must be one paper.
 - **Journal citations.** `N Engl J Med 2013;368:1675` and PMC numbers are looked up in PubMed. Web links are listed as not checked, with the link to open.
 - **Quotes.** Words are matched against the abstract, with numbers, decimal points, `<`, `>`, `=`, `±`, `%` and minus signs. If only a number or sign differs, the quote is "changed". If the abstract says "no", "not" or similar just before the quoted words, that is flagged. A quote with `...` or `[they]` in it is found when every piece is there in order, and is marked as having words left out. Quoting a title supports nothing.
@@ -61,7 +61,7 @@ followed to the reference list.
 
 ### The saved answers
 
-`test/answers/` holds 46 answers in the shapes AI tools write: chat links, numbered web links, reference lists with and without a heading, tables, footnotes, quotes. They were written by hand for the test. The papers in them are real and the mistakes were put there on purpose. `npm test` runs them against saved PubMed records; `node test/answers/live.mjs` runs them against PubMed itself. This tests the rules. It validates nothing clinical.
+`test/answers/` holds 81 answers in the shapes AI tools write: chat links, numbered web links, reference lists with and without a heading, tables, footnotes, quotes. They were written by hand for the test. The papers in them are real and the mistakes were put there on purpose. `npm test` runs them against saved PubMed records; `node test/answers/live.mjs` runs them against PubMed itself. This tests the rules. It validates nothing clinical.
 
 ### What each command sends
 

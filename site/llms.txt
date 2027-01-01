@@ -6,6 +6,7 @@
 - The home page, https://orthoharness.com, holds the same check: a box to paste an answer in, and a sample to try.
 - [check: check an orthopaedic AI answer, or a topic, against the published evidence](https://orthoharness.com/check)
 - To hand a person a ready check, link the topic: https://orthoharness.com/check#q=anterior+cruciate+ligament+reconstruction (optional scope=jbjs|ortho|all and since=YYYY). It fills the form and runs in their browser. Never put patient information or a pasted answer in the link.
+- A real number with no title beside it is listed as "Real number, title not compared" and is never counted as a real citation. A false title is shown beside the real one.
 - Not checked: web links, and sources named only in passing, with no DOI, PMID or full reference, are listed as not checked, and no rule says whether a real paper supports a claim. PubMed receives the topic, the citation numbers, and the title, or the journal, year, volume and page, of references with no number, as if the person searched there.
 - For a surgeon's patients, the check's end page links https://harnesshealth.ai/provider#hand: the person checks an AI summary of their own note against the original at https://harnesshealth.ai/gate.
 

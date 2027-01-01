@@ -46,6 +46,8 @@ Since 2026-12-23 a reference with no number is looked up by title (`byTitle`): `
 
 Later on 2026-12-23: `OTHER_WORK` is a real number beside another author or year, or a PMID and a DOI of two papers (`otherWork`). Only a full reference states a title; a note is neutral (`statedNotes`). A journal, year, volume and page, or a PMC number, is looked up (`byPlace`); "not there" is said only after PubMed was asked for that one alone, because a batch can hide a match. Web links are listed, never sent. Quotes are tied to their place in the text (`at`), not to their words. The strict `ask` loop does not look places up.
 
+Titles in every form (2027-01-01): until now only a numbered or headed reference had its title compared, so that a numbered claim was never mistaken for one; a false title anywhere else passed as real. `inlineRefs` now reads a full reference on its own line, after a bullet or in brackets, and asks for authors, a title and a journal with a year before it judges. `c.compared` says whether a title was compared. A real number without one is tone `num`, "Real number, title not compared", and is never counted in "is real". A `WRONG_TITLE` row carries `compare`, the two titles side by side.
+
 Saved answers (2026-12-23): `test/answers/answers.mjs` names, for each answer, which group every source must land in. When a new shape fails on the live page, add it there first, see it fail, then change the rule. Run `node test/answers/live.mjs` before a release that changes a rule. Written by hand; never paste a real person's answer in.
 
 ## Record (carried over from the Mac chat, 2026-12-21; this cloud chat is now the site's only row)
