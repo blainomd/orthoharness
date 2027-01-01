@@ -328,15 +328,45 @@ const titleWords = (t) => [...new Set(squash(t).split(' ').filter((w) => w.lengt
 const noIds = (t) => t.replace(/https?:\/\/\S+/gi, ' ').replace(/\b10\.\d{4,9}\/\S+/gi, ' ').replace(/\b(?:PMIDs?|PMCID|doi)\b[:\s#*_]*(?:PMC)?\d*(?:\s*[,;]\s*\d{6,9})*/gi, ' ').replace(/[*_]/g, '');
 const TITLE_CUE = /\b(?:titled|entitled|title:)\s*,?\s*$/i;
 const TITLE_SHAPE = /:\s*(?:an? |the )?[^:]*\b(?:trial|review|study|analysis|meta-analysis|cohort)\.?$/i;
-export function statedTitles(answer) {
-  const { body, refs } = linkRefs(answer);
+// A full reference outside a list: on a line of its own, after a bullet, or in brackets inside a sentence. It opens with
+// its authors, holds a title and a year, and ends at its own PMID or DOI. Anything less certain states no title here, and
+// the page says that the title was not compared.
+const SURNAME = String.raw`(?:(?:van|von|de|der|den|del|della|da|di|du|la|le|el|al|bin|ten|ter) ){0,2}\p{Lu}[\p{L}'’-]+(?: \p{Lu}[\p{L}'’-]+)?`;
+const OPENS = new RegExp(String.raw`(?:^\s*|[.!?:;]\s+|[(\[]\s*|\n\s*)(?=${SURNAME}(?: \p{Lu}{1,3}(?: (?:Jr|Sr|2nd|3rd|II|III))?(?:[,.;:]| et al| and | & | \()|, (?:\p{Lu}\.[ -]?){1,3}|,? et al\.?,?\s+(?:\(?(?:19|20)\d{2}[a-z]?\)?[.,:]?\s+)?["“\p{Lu}]))`, 'gu');
+const ONE_ID = /\bPMIDs?\b[\s:#(=]*\d{1,9}\b|(?:https?:\/\/)?(?:www\.)?(?:pubmed\.ncbi\.nlm\.nih\.gov|ncbi\.nlm\.nih\.gov\/pubmed)\/\d{1,9}\/?|(?:https?:\/\/\S*?|\bdoi:?\s*)?\b10\.\d{4,9}\/[^\s"'<>“”]+/gi;
+const SAYS = /\b(?:was|were|had|did|found|showed)\b/i;
+// "Hepatitis C, ...", "Factor V, ...", "Recommendation A. ..." open like an author and are not one.
+const NO_AUTHOR = /^(?:vitamin|hepatitis|factor|type|grade|group|class|phase|stage|level|recommendation|option|arm|cohort|protein|table|figure|appendix|section|part|step|question|point|item|influenza|interleukin|collagen|zone|plan|protocol|category|schedule|botulinum toxin|toxin|score|scale|unit|box|chapter|volume|case|patient|site|team|ward) [A-Z]{1,3}\b/i;
+// A journal and its year after the title, "(2019). Title", or a title in quotation marks and a year.
+const REF_SHAPE = /[.?!]["”]?\s+(?:\p{Lu}[\p{L}&]*\.?\s*|(?:of|the|and|in|for)\s+|\([^()]{2,30}\)\.?\s*){1,9}[,.;]?\s*\(?(?:19|20)\d{2}\b|\((?:19|20)\d{2}[a-z]?\)[.,:]?\s+\p{Lu}[^.?!]{10,}[.?!]\s+\p{Lu}|["“][^"“”]{15,}["”][\s\S]*\b(?:19|20)\d{2}\b/u;
+function inlineRefs(body) {
   const out = [];
+  for (const block of body.replace(/[*_]/g, '').split(/\n\s*\n|\n(?=\s*(?:[-•]|\d{1,3}[.)]|\[\d{1,3}\]|\|)\s*)/)) {
+    const text = block.replace(/^\s*(?:[-•]\s+|(?:\d{1,3}[.)]|\[\d{1,3}\])\s+)/, '');
+    let from = 0, last = null;
+    for (const m of text.matchAll(ONE_ID)) {
+      const gap = text.slice(from, m.index); from = m.index + m[0].length;
+      // "doi: 10.1/x. Epub 2013 Mar 18. PMID: 1" is one reference with two numbers.
+      if (last && gap.length < 90 && !/\p{L}/u.test(gap.replace(/\b(?:epub|ahead|of|print|pmid|pmcid|pmc\d*|doi|pubmed|available|at|from|link|accessed|free|article|jan|feb|mar|apr|may|june?|july?|aug|sept?|oct|nov|dec)\b/gi, ''))) { last.text += ` ${m[0]}`; continue; }
+      last = null;
+      for (const o of gap.matchAll(OPENS)) {
+        const ref = gap.slice(o.index + o[0].length).replace(/\s+/g, ' '), t = noIds(ref), claim = CLAIMS.test(ref) ? null : refTitle(ref);
+        if (!claim || !REF_SHAPE.test(t) || SAYS.test(claim) || NO_AUTHOR.test(ref) || (/^\S+(?: \S+)?,? et al/i.test(t) && !/\d;\s?\d|\d\(\d/.test(t) && /\b(?:is|are|can|may|should|must|gave|gives|helps?|needs?|remains?)\b/i.test(claim)) || !isAuthors(t.split(/[.:?!(]\s|["“”]/)[0]) && !/^[^.]{0,200}, (?:\p{Lu}\.)/u.test(t)) continue;
+        out.push(last = { n: null, text: `${ref}${m[0]}` }); break;
+      }
+    }
+  }
+  return out;
+}
+export function statedTitles(answer) {
+  const { body, refs: listed } = linkRefs(answer);
+  const out = [], refs = [...listed, ...inlineRefs(body)];
   for (const r of refs) {
     const ids = extractIds(r.text);
     if (ids.pmids.length + ids.dois.length === 0) continue;
     const t = noIds(r.text);
     const named = fullRef(t) && refTitle(r.text) !== null;
-    if (named) out.push({ ids, title: t });
+    if (named) out.push({ ids, title: t, claim: refTitle(r.text) });
   }
   for (const m of String(answer ?? '').matchAll(/\[([^\]\n]{15,400})\]\((https?:\/\/(?:[^()\s]|\([^()\s]*\))+)\)( \[PMID \d+\])?/g)) {
     const ids = extractIds(m[3] ?? m[2]);
@@ -439,7 +469,9 @@ function misnamed(m, rec) {
 const fits = (m, rec) => !misnamed(m, rec);
 // PMID -> what the answer says about it that the record does not. recOf: PMID or DOI -> record.
 function otherWork(answer, linked, recOf) {
-  const out = new Map(), key = (i) => [...i.pmids, ...i.dois];
+  const refs = [...linked.refs, ...inlineRefs(linked.body)];
+  const out = new Map(); out.fit = new Map();
+  const key = (i) => [...i.pmids, ...i.dois];
   const set = (rec, why) => { if (!out.has(rec.pmid) || (out.get(rec.pmid).soft && !why.soft)) out.set(rec.pmid, why); };
   for (const line of sentences(linked.body)) {
     const said = statedAuthors(line).map((m, k, all) => ({ ...m, lead: line.slice(0, m.index), after: line.slice(m.end, all[k + 1]?.index), before: k ? '' : line.slice(0, m.index) }));
@@ -451,12 +483,13 @@ function otherWork(answer, linked, recOf) {
     }
     for (const m of said) {
       const recs = [...new Set(m.ids.map(recOf))];
+      if (recs.length === 1 && recs[0] && !misnamed(m, recs[0]) && nameParts(noOthers(m.text)).some((x) => recs[0].authors.flatMap(nameParts).includes(x))) out.fit.set(recs[0].pmid, m.year ? 'The author and year fit' : 'The author fits');
       if (recs.length !== 1 || !recs[0] || fits(m, recs[0])) continue;
       if (said.some((x) => x !== m && !x.ids.length && fits(x, recs[0]))) continue;
       set(recs[0], misnamed(m, recs[0]));
     }
   }
-  for (const r of linked.refs) {
+  for (const r of refs) {
     const recs = [...new Set(key(extractIds(r.text)).map(recOf).filter(Boolean))];
     const t = noIds(r.text); if (recs.length !== 1 || !fullRef(t)) continue;
     const { author, year } = whoAndWhen(recs[0], recs[0].title, t);
@@ -554,6 +587,7 @@ async function byTitle(get, entries) {
 
 // evidence may be null: an answer can be checked on its own, without naming a topic. A real citation is then REAL.
 // strict (the ask loop): a record outside the retrieved set stays outside, even when it matches the topic.
+const GOOD = ['IN_EVIDENCE', 'MATCHES_TOPIC', 'REAL', 'REAL_OUTSIDE_SEARCH'];
 export async function checkAnswer(answer, evidence = null, opts = {}) {
   const get = client(opts);
   const step = (t) => opts.onStep?.(t);
@@ -617,6 +651,9 @@ export async function checkAnswer(answer, evidence = null, opts = {}) {
   }
   const recOf = (k) => found.find((r) => r.pmid === k) ?? byDoi.get(k);
   const other = otherWork(answer, linked, recOf);
+  // The title counts as compared when the answer states one, or when the paper's own title stands in the block that cites it.
+  const blocks = String(answer ?? '').split(/\n\s*\n|\n(?=\s*(?:[-*•]|\d{1,3}[.)]|\[\^?\d{1,3}\]|\|))/).map((t) => ({ words: ` ${squash(t)} `, parts: t.split(/[.?!\n"“”|]+/).map(squash), ids: extractIds(t) }));
+  const printed = (rec) => { const main = rec.title.split(/[:?]\s|\.\s(?=[A-Z])/)[0]; const short = titleWords(main).length < 3; return blocks.some((b) => (b.ids.pmids.includes(rec.pmid) || b.ids.dois.some((d) => byDoi.get(d) === rec)) && (short ? b.parts.includes(squash(rec.title)) : b.words.includes(` ${squash(main)} `))); };
   const cited = [
     ...pmids.map((p) => ({ id: `PMID ${p}`, key: p, rec: found.find((r) => r.pmid === p) })),
     ...dois.filter((d) => !pmids.includes(byDoi.get(d)?.pmid)).map((d) => ({ id: d, key: d, rec: byDoi.get(d) })),
@@ -625,6 +662,8 @@ export async function checkAnswer(answer, evidence = null, opts = {}) {
     const note = rec && notes.some((t) => t.ids.pmids.includes(rec.pmid) || t.ids.dois.some((d) => byDoi.get(d) === rec)) && !notes.some((t) => titleFits(rec.title, t.title));
     return {
       cited: id,
+      compared: Boolean(rec) && (found_titles.size > 0 && [...found_titles.values()].includes(rec.pmid) || stated.some((t) => t.ids.pmids.includes(rec.pmid) || t.ids.dois.some((d) => byDoi.get(d) === rec)) || printed(rec)),
+      claim: wrong ? wrong.claim ?? wrong.title : null, fit: other.fit.get(rec?.pmid) ?? null,
       verdict: !rec ? (unchecked.has(key) ? 'NOT_CHECKED' : 'NOT_IN_PUBMED') : rec.retracted ? 'RETRACTED' : wrong ? 'WRONG_TITLE' : other.has(rec?.pmid) && !other.get(rec.pmid).soft ? 'OTHER_WORK' : !evidence ? 'REAL'
         : known.some((k) => same(k, rec)) ? 'IN_EVIDENCE' : inTopic.has(rec.pmid) ? 'MATCHES_TOPIC' : 'REAL_OUTSIDE_SEARCH',
       record: rec ?? null, differs: other.get(rec?.pmid) ?? null, note: Boolean(note), by_place: place_pmids.has(key) && ![...byDoi.values()].some((r) => r?.pmid === key), by_title: !given.includes(key) && found_titles.size > 0 && [...found_titles.values()].includes(key),
@@ -652,6 +691,7 @@ export async function checkAnswer(answer, evidence = null, opts = {}) {
       ...Object.fromEntries(['IN_EVIDENCE', 'MATCHES_TOPIC', 'REAL', 'REAL_OUTSIDE_SEARCH', 'WRONG_TITLE', 'OTHER_WORK', 'NOT_IN_PUBMED', 'RETRACTED', 'NOT_CHECKED'].map((v) => [v, cited.filter((c) => c.verdict === v).length])),
       ...Object.fromEntries(['TITLE_OTHER', 'TITLE_NOT_FOUND', 'TITLE_NOT_CHECKED'].map((v) => [v, by_title.filter((x) => x.verdict === v).length])),
       ...Object.fromEntries(['PLACE_NOT_FOUND', 'PLACE_UNKNOWN', 'PLACE_NOT_CHECKED'].map((v) => [v, by_place.filter((x) => x.verdict === v).length])),
+      NO_TITLE: cited.filter((c) => c.record && !c.compared && GOOD.includes(c.verdict)).length,
       unverifiable: bare.length, high_level_left_out: left_out.length,
       quotes: quotes.length, quotes_in_source: quotes.filter((q) => ['QUOTE_IN_SOURCE', 'QUOTE_SHORTENED'].includes(q.verdict)).length,
       claims_flagged: proportion.claims.filter((c) => c.flags.length).length, sources_flagged: proportion.sources.length,
@@ -670,7 +710,7 @@ export function citesAllStrong(e, a) {
 // The result in plain sentences, problems first. It counts; it never says an answer is right.
 export function answerSummary(a) {
   const c = a.counts, out = [];
-  const real = c.IN_EVIDENCE + c.MATCHES_TOPIC + c.REAL + c.REAL_OUTSIDE_SEARCH;
+  const num = c.NO_TITLE, real = c.IN_EVIDENCE + c.MATCHES_TOPIC + c.REAL + c.REAL_OUTSIDE_SEARCH - num;
   const all = c.cited + c.TITLE_OTHER + c.TITLE_NOT_FOUND + c.TITLE_NOT_CHECKED + c.PLACE_NOT_FOUND + c.PLACE_UNKNOWN + c.PLACE_NOT_CHECKED;
   if (!all) out.push(c.unverifiable ? 'It cites no DOI or PMID, so none of its sources could be looked up. Open each one below.' : 'It cites no DOI or PMID, so none of its sources can be checked.');
   else {
@@ -683,6 +723,8 @@ export function answerSummary(a) {
     if (silent) line.push(`${silent} could not be checked, because PubMed did not answer.`);
     if (c.PLACE_UNKNOWN) line.push(`${c.PLACE_UNKNOWN} could not be checked, because PubMed did not recognise the journal.`);
     if (real) line.push(line.length ? `${real} ${is(real)} real.` : `${real} of ${all} ${all === 1 ? 'paper is' : 'papers are'} real.`, `This does not check what the answer says about ${real === 1 ? 'it' : 'them'}.`);
+    // A real number with no title beside it may still be the wrong paper, so it is never counted as a real citation.
+    if (num) line.push(line.length ? `${num} ${num === 1 ? 'is a real number' : 'are real numbers'} with no title to compare.` : `${num} of ${all} ${num === 1 ? 'is a real number' : 'are real numbers'}, but the answer gives no title to compare. Open ${num === 1 ? 'it' : 'each one'} to see that it is the paper the answer means.`);
     out.push(line.join(' '));
   }
   if (c.quotes) out.push(`${c.quotes_in_source} of ${c.quotes} ${c.quotes === 1 ? 'quote' : 'quotes'} found in the cited abstract.`);
@@ -950,7 +992,7 @@ const VERDICT_WORDS = {
 
 export function answerMarkdown(a) {
   const L = ['## The answer you pasted', '', ...answerSummary(a).map((x) => `**${x}**`), ''];
-  for (const c of a.cited) L.push(`- ${c.cited}: ${VERDICT_WORDS[c.verdict]}${c.record ? ` (${c.record.year} · ${c.record.journal} · ${c.record.title})` : ''}`);
+  for (const c of a.cited) L.push(`- ${c.cited}: ${VERDICT_WORDS[c.verdict]}${c.claim ? ` (the answer says: ${c.claim})` : c.record && !c.compared && GOOD.includes(c.verdict) ? ', but the answer gives no title to compare' : ''}${c.record ? ` (${c.record.year} · ${c.record.journal} · ${c.record.title})` : ''}`);
   for (const x of a.by_title ?? []) L.push(`- ${clip(x.text, 160)}: ${VERDICT_WORDS[x.verdict]}${x.record ? ` (${x.record.authors?.[0] ?? ''} · ${x.record.year} · ${x.record.journal} · PMID ${x.record.pmid})` : ''}`);
   for (const x of a.by_place ?? []) L.push(`- ${x.text}: ${VERDICT_WORDS[x.verdict]}`);
   for (const q of a.quotes ?? []) L.push(`- "${q.quote.length > 120 ? q.quote.slice(0, 117) + '…' : q.quote}": ${VERDICT_WORDS[q.verdict]}${q.record ? ` (PMID ${q.record.pmid})` : ''}`);
@@ -1079,8 +1121,9 @@ export function answerView(a, answer) {
       if (c.verdict === 'OTHER_WORK') { if (d.numbers) { tag = 'Two different papers'; say = 'The PMID and the DOI given together belong to two different papers. This is one of them.'; } else if (d.who) { tag = 'Different author'; say = c.record.authors?.[0] ? `The answer names ${d.who}. This paper is by ${c.record.authors[0]}${c.record.authors.length > 1 ? ' and others' : ''}. Check it.` : `The answer names ${d.who}, who is not among this paper’s authors. Check it.`; } else say = `The answer says “${d.said}”. This number belongs to the paper shown here.`; }
       else if (tone === 'ok' && d?.soft) { tone = 'none'; tag = 'Check the author'; say = `The number is real. The answer says “${d.said}”, and this paper is by ${c.record.authors[0]}${c.record.authors.length > 1 ? ' and others' : ''}.`; }
       else if (tone === 'ok' && c.note) { tone = 'none'; tag = 'Check the title'; say = 'The number is real. The answer gives a note, not a title. Check that this is the paper it means.'; }
-      return { tone, tag, text: c.by_title ? `Found by its title: ${c.cited}` : c.by_place ? `Found by its journal or PMC number: ${c.cited}` : c.cited, say,
-      more: tone === 'ok' && c.concludes ? { text: 'Read the conclusion', url: `${c.record.url}#abstract` } : null,
+      else if (tone === 'ok' && !c.compared) { tone = 'num'; tag = c.by_place ? 'Title not compared' : 'Real number, title not compared'; say = `${c.fit ? `${c.fit}. The` : 'The'} answer gives no title, so check that this is the paper it means.${say ? ` ${say}` : ''}`; }
+      return { tone, tag, ...(c.claim ? { compare: [['The answer says', c.claim], ['This number is', c.record.title]] } : {}), text: c.by_title ? `Found by its title: ${c.cited}` : c.by_place ? `Found by its journal or PMC number: ${c.cited}` : c.cited, say,
+      more: ['ok', 'num'].includes(tone) && c.concludes ? { text: 'Read the conclusion', url: `${c.record.url}#abstract` } : null,
       meta: c.record ? [c.record.authors?.[0], c.record.year, c.record.journal].filter(Boolean).join(' · ') : null,
       link: c.record ? { text: c.record.title || 'Open in PubMed', url: c.record.url } : c.verdict === 'NOT_IN_PUBMED' ? { text: 'Open this number', url: /^PMID /.test(c.cited) ? `https://pubmed.ncbi.nlm.nih.gov/${c.cited.slice(5)}/` : `https://doi.org/${encodeURI(c.cited)}` } : null }; }),
     ...a.by_title.map((x) => { const [tone, tag, say] = TITLE_ROW[x.verdict]; const d = x.differs;
@@ -1103,7 +1146,7 @@ export function answerView(a, answer) {
   const quoted = a.quotes.length > 0;
   return {
     summary: answerSummary(a),
-    groups: [['Look at these first', pick('bad')], ['Found', pick('ok')], ['Not checked', pick('none')]].filter(([, r]) => r.length).map(([title, r]) => ({ title, rows: r })),
+    groups: [['Look at these first', pick('bad')], ['Found', pick('ok')], ['Real number, title not compared', pick('num')], ['Not checked', pick('none')]].filter(([, r]) => r.length).map(([title, r]) => ({ title, rows: r })),
     words: { note: `${compared.length - flagged.length} of ${compared.length} ${compared.length === 1 ? 'comparison' : 'comparisons'} raised no flag. This compares words, not meaning. A flag is a reason to read the paper.`, rows: words, any: a.proportion.claims.length + words.length > 0 },
     sentences: quoted ? gate.map((g) => ({ tone: GATE_ROW[g.verdict][0], tag: GATE_ROW[g.verdict][1], text: clip(g.text.replace(/^[*\-•\s]+/, '').replace(/\*\*/g, ''), 220), say: g.reason, meta: null, link: null })) : [],
     no_quotes: !quoted && a.counts.cited > 0 ? 'This answer quotes nothing, so no sentence can be matched to its paper. To get one that quotes, add a topic and use the grounded prompt.' : null,

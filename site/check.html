@@ -107,7 +107,12 @@ ul.recs a:hover{color:var(--mint2)}
 .v.ok{background:var(--mint);color:#04130d}
 .v.bad{background:#b91c1c;color:#fff}
 .v.none{background:transparent;color:var(--mute);border:1px solid var(--dim)}
+.v.num{background:transparent;color:var(--text);border:1px solid var(--text)}
 .why{display:block;font-size:15px;color:var(--mute)}
+.cmp{display:grid;grid-template-columns:1fr 1fr;gap:1px;margin:10px 0;background:var(--line);border:1px solid var(--line)}
+.cmp > div{padding:12px 14px;background:var(--card);overflow-wrap:anywhere}
+.cmp .meta{margin-bottom:4px}
+@media (max-width:640px){.cmp{grid-template-columns:1fr}}
 .sum{margin:0 0 8px;color:var(--text);font-size:19px}
 details{margin:18px 0;border-top:1px solid var(--line);max-width:860px}
 summary{padding:12px 0;min-height:44px;cursor:pointer;color:var(--text)}
@@ -164,14 +169,14 @@ h3{font:400 24px/1.25 var(--serif);margin:28px 0 6px}
 </div></section>
 <section class="low"><div class="w">
   <p class="k">What this is, and is not</p>
-  <p><strong>Checked:</strong> that each DOI and PMID is in PubMed, that it belongs to the title the answer gives, and that quoted words, numbers and signs are in that paper&apos;s abstract. A number beside a different author or year is flagged. A reference with no number is looked up by its title, or by its journal, year, volume and page. By fixed rules in open code. No AI writes or judges anything here.</p>
+  <p><strong>Checked:</strong> that each DOI and PMID is in PubMed, that it belongs to the title the answer gives, and that quoted words, numbers and signs are in that paper&apos;s abstract. A number beside a different author or year is flagged. A real number with no title beside it is listed apart, because it may be the wrong paper. A reference with no number is looked up by its title, or by its journal, year, volume and page. By fixed rules in open code. No AI writes or judges anything here.</p>
   <p><strong>Not checked:</strong> whether a real paper supports the claim, anything only in the full text, web links, and sources named only in passing, such as (Smith, 2019). Those are listed. A topic search shows titles PubMed lists, sorted by its own publication types. The newest may not be typed yet.</p>
   <p><strong>A flag is a reason to look, not a finding.</strong> A person still reads the paper. <a href="https://github.com/blainomd/orthoharness#how-the-check-works" target="_blank" rel="noopener">How each rule works</a>.</p>
 </div></section>
 </main>
 <footer><div class="w"><p>orthoharness · Apache-2.0 · a reference implementation, not a validated benchmark · <a href="/">home</a></p></div></footer>
 <script type="module">
-import { checkTopic, checkAnswer, answerView, doneLine, leftOutTitle, citesAllStrong, groundedPrompt, fetchAbstracts, personDetails, mayBePerson, yearProblem } from '/topic.mjs?v=c40e29c71979';
+import { checkTopic, checkAnswer, answerView, doneLine, leftOutTitle, citesAllStrong, groundedPrompt, fetchAbstracts, personDetails, mayBePerson, yearProblem } from '/topic.mjs?v=71d8b9b5f2ca';
 const $ = (s) => document.querySelector(s);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const out = $('#out'), go = $('#go'), stop = $('#stop'), say = $('#say');
@@ -183,7 +188,7 @@ function list(recs) {
 }
 function rows(rs) {
   const ul = el('ul', 'recs');
-  for (const r of rs) { const li = el('li'); li.append(el('span', 'v ' + r.tone, r.tag), el('span', null, r.text)); if (r.link) li.append(document.createElement('br'), link(r.link.text, r.link.url)); if (r.more) { const m = el('span', 'why'); m.append(link(r.more.text, r.more.url)); li.append(m); } if (r.meta) li.append(el('span', 'meta', r.meta)); if (r.say) li.append(el('span', 'why', r.say)); ul.append(li); }
+  for (const r of rs) { const li = el('li'); li.append(el('span', 'v ' + r.tone, r.tag), el('span', null, r.text)); if (r.compare) { const c = el('div', 'cmp'); r.compare.forEach(([who, title], i) => { const d = el('div'); d.append(el('span', 'meta', who), i && r.link ? link(title, r.link.url) : el('span', null, title)); c.append(d); }); li.append(c); } else if (r.link) li.append(document.createElement('br'), link(r.link.text, r.link.url)); if (r.more) { const m = el('span', 'why'); m.append(link(r.more.text, r.more.url)); li.append(m); } if (r.meta) li.append(el('span', 'meta', r.meta)); if (r.say) li.append(el('span', 'why', r.say)); ul.append(li); }
   return ul;
 }
 function fold(title, ...kids) { const d = el('details'); d.append(el('summary', null, title), ...kids); return d; }
@@ -225,7 +230,7 @@ function topicPart(e) {
   return box;
 }
 // Written for this page. One paper is cited rightly, one real number has another author beside it, one number is invented.
-const SAMPLE = 'Sample answer: for a torn meniscus in a knee with arthritis, surgery was no better than physical therapy at six months (Katz et al., 2013; PMID 23506518). Harlow et al. (2019) found that surgery helps most adults (PMID 24369076). A later trial agreed (PMID 99999999).';
+const SAMPLE = 'Sample answer: for a torn meniscus in a knee with arthritis, surgery was no better than physical therapy at six months (Katz JN, et al. Surgery versus physical therapy for a meniscal tear and osteoarthritis. N Engl J Med. 2013. PMID 23506518). It helps most adults (Harlow PT, Quint DR. Early meniscal repair restores full sport in adults. N Engl J Med. 2019. PMID 24369076). A later trial agreed (PMID 99999999).';
 const sample = $('#sample');
 sample.addEventListener('click', () => { $('#answer').value = SAMPLE; $('#f').requestSubmit(); });
 const offer = () => { sample.hidden = $('#answer').value.trim() !== ''; };

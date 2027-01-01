@@ -136,7 +136,7 @@ test('a long quote in single marks is read; apostrophes are not quotes', () => {
 
 test('the first line says what green does not mean, and a found paper links to its conclusion', async () => {
   const { v } = await run('Surgery was clearly far better (PMID 4000001).');
-  assert.equal(v.summary[0], '1 of 1 paper is real. This does not check what the answer says about it.');
+  assert.equal(v.summary[0], '1 of 1 is a real number, but the answer gives no title to compare. Open it to see that it is the paper the answer means.');
   assert.equal(v.groups[0].rows[0].more.text, 'Read the conclusion');
   assert.doesNotMatch((await run('It works (PMID 99999999).')).v.summary[0], /does not check/);
 });
@@ -177,10 +177,10 @@ test('"It heals. (PMID 1)" cites for the sentence before the bracket', async () 
 
 test('the first line names the problem before anything that is right', async () => {
   const first = async (t) => (await run(t)).v.summary[0];
-  assert.equal(await first('It works (PMID 4000001). It heals (PMID 99999999).'), '1 of 2 citations is not in PubMed. 1 is real. This does not check what the answer says about it.');
+  assert.equal(await first('It works (PMID 4000001). It heals (PMID 99999999).'), '1 of 2 citations is not in PubMed. 1 is a real number with no title to compare.');
   assert.match(await first('Smith et al. (2019) saw it (PMID 4000001). It heals (PMID 99999999).'), /^2 of 2 citations need a look: 1 not in PubMed, 1 beside a different author/);
   assert.equal(await first('It works (PMID 99999999).'), '1 of 1 citation is not in PubMed.');
-  assert.match(await first('It works (PMID 4000001) and (Unheard J 2013;1:1-9).'), /^1 could not be checked, because PubMed did not recognise the journal\. 1 is real\./);
+  assert.match(await first('It works (PMID 4000001) and (Unheard J 2013;1:1-9).'), /^1 could not be checked, because PubMed did not recognise the journal\. 1 is a real number with no title to compare\./);
 });
 test('no lettering on the check page is smaller than 13 pixels', () => {
   const css = /<style>([\s\S]*?)<\/style>/.exec(readFileSync(new URL('../site/check.html', import.meta.url), 'utf8'))[1];
